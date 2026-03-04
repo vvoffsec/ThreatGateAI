@@ -97,6 +97,71 @@ SQLAlchemy 2.x async ORM: `Repo`, `PRAnalysis`, `Finding`, `ThreatSnapshot`, `Au
 
 Settings loaded via Pydantic `BaseSettings`. Copy `.env.example` to `.env`. LLM defaults to Ollama (`OLLAMA_BASE_URL`, `LLM_PRIMARY_MODEL=qwen2.5-coder:32b`) for local dev — no external API key required for the detection layer.
 
+## Git workflow — automatic branching, committing, and pushing
+
+**Every code change MUST be committed to a branch and pushed to GitHub automatically.** Follow this workflow for all code changes:
+
+### 1. Create a branch before making changes
+
+Before writing any code, create a descriptive branch off `main`:
+
+```bash
+git checkout main && git pull origin main
+git checkout -b <prefix>/<short-description>
+```
+
+**Branch naming prefixes:**
+- `feature/` — new functionality (e.g. `feature/qa-comment-pipeline`)
+- `bug/` — bug fixes (e.g. `bug/fix-rate-limit-ttl`)
+- `chore/` — maintenance, config, CI, docs (e.g. `chore/update-gitignore`)
+- `refactor/` — code restructuring with no behavior change (e.g. `refactor/extract-llm-client`)
+
+Branch names use lowercase kebab-case. Keep them short but descriptive.
+
+### 2. Commit after completing changes
+
+After code changes pass validation, stage and commit:
+
+```bash
+git add <specific-files>
+git commit -m "<short imperative description of what changed>"
+```
+
+**Commit message rules:**
+- Use imperative mood: "Add Q&A pipeline" not "Added Q&A pipeline"
+- Keep under 72 characters
+- Describe *what* changed, not *how*
+- Examples: `Add free-form Q&A comment handler`, `Fix webhook rate limit window`, `Register handle_qa_comment in worker`
+
+### 3. Push the branch
+
+```bash
+git push -u origin <branch-name>
+```
+
+### Summary: the full sequence for every task
+
+```bash
+# 1. Branch
+git checkout main && git pull origin main
+git checkout -b feature/my-feature
+
+# 2. Make changes, then validate
+uv run ruff check apps/ packages/
+uv run ruff format apps/ packages/
+uv run mypy packages/core apps/api apps/worker
+uv run pytest -v
+
+# 3. Commit (only changed files, never secrets)
+git add <files>
+git commit -m "Add my feature"
+
+# 4. Push
+git push -u origin feature/my-feature
+```
+
+**IMPORTANT:** Always follow this workflow. Do not commit directly to `main`.
+
 ## Validation after every code change
 
 After every code change, run the following in order:
@@ -115,3 +180,10 @@ All four must pass before the change is considered complete. Fix any errors befo
 Every new detection rule must include `owasp_agentic`, `maestro_layer`, and `cwe_id` fields. Every new LangGraph tool must be explicitly added to either `REVIEW_TOOLS` or `PATCH_TOOLS` in `packages/core/agent/tools.py` — tools are not shared between graphs. The `NormalizedFinding.false_positive` flag gates the merge gate; never set it in automated code without human confirmation.
 
 When adding a new severity rule, update `apply_severity_rules` in `severity.py` and document the MAESTRO/OWASP rationale inline.
+
+## Secret safety
+
+**Never commit secrets.** The `.gitignore` excludes `.env`, `*.pem`, `*.key`, `*.p12`, `secrets/`, and credential files. Before any commit, verify no secrets are staged:
+- Do not use `git add -A` or `git add .` — always add specific files by name
+- If a file might contain secrets, inspect it before staging
+- The `.env.example` file (with placeholder values only) is the only env file that should be committed
