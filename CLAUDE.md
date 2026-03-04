@@ -183,7 +183,7 @@ When adding a new severity rule, update `apply_severity_rules` in `severity.py` 
 
 ## Secret safety
 
-**Never commit secrets.** The `.gitignore` excludes `.env`, `*.pem`, `*.key`, `*.p12`, `secrets/`, and credential files. Before any commit, verify no secrets are staged:
+**Never commit secrets.** The `.gitignore` excludes `.env`, `.env.*`, `*.pem`, `*.key`, `*.p12`, `secrets/`, and credential files. Before any commit, verify no secrets are staged:
 - Do not use `git add -A` or `git add .` — always add specific files by name
 - If a file might contain secrets, inspect it before staging
-- The `.env.example` file (with placeholder values only) is the only env file that should be committed
+- No `.env` files of any kind should ever be committed
