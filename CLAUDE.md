@@ -22,7 +22,7 @@ uv run python -m arq apps.worker.worker.WorkerSettings
 
 # Tests
 uv run pytest -v
-uv run pytest packages/core/detection/test_severity.py -v   # single file
+uv run pytest packages/core/detection/ -v                  # detection layer only
 uv run pytest --cov=packages/core --cov=apps               # with coverage
 
 # Lint / format
@@ -33,7 +33,7 @@ uv run mypy packages/core apps/api apps/worker
 # Security scans
 uv run bandit -r packages/core apps/api apps/worker -ll
 uv run semgrep --config packages/semgrep-rules/ packages/core apps/
-uv run detect-secrets scan --exclude-files '.env.example'
+uv run detect-secrets scan
 ```
 
 ## Architecture
@@ -51,16 +51,23 @@ packages/semgrep-rules/  → Custom Semgrep YAML rules for agentic AI
 
 1. GitHub webhook → `POST /webhooks/github` (apps/api/routers/webhooks.py)
 2. `SignatureVerificationMiddleware` validates HMAC-SHA256 + deduplicates by X-GitHub-Delivery GUID in Redis (TTL 10 min)
-3. API returns HTTP 202 immediately; enqueues `analyze_pr` job via ARQ
-4. Worker picks up the job (`apps/worker/tasks/analyze_pr.py`) — 10-step pipeline:
-   - Acquire GitHub installation token (cached in Redis)
-   - Create check run `in_progress`
-   - Fetch PR diff files
-   - Run detection engine (3 parallel layers)
-   - Persist to PostgreSQL
-   - Update check run with annotations
-   - Post/update idempotent PR comment
-   - Write INSERT-only audit log
+3. API returns HTTP 202 immediately; enqueues ARQ job (`analyze_pr` or `handle_qa_comment`)
+4. Worker picks up the job — two registered functions:
+   - **`analyze_pr`** (`apps/worker/tasks/analyze_pr.py`) — 10-step pipeline:
+     - Acquire GitHub installation token (cached in Redis)
+     - Create check run `in_progress`
+     - Fetch PR diff files (≤ 512 KB enforced)
+     - Run detection engine (3 parallel layers)
+     - Persist to PostgreSQL
+     - Update check run with annotations (paginated ≤ 50)
+     - Post/update idempotent PR comment
+     - Write INSERT-only audit log
+   - **`handle_qa_comment`** (`apps/worker/tasks/handle_comment.py`) — Q&A pipeline:
+     - Triggered by `@threatgateai <question>` in PR/issue comments
+     - Rate-limited: 10 Q&A per PR per hour
+     - Injection pre-filter applied to question text
+     - Fetches latest findings from DB for context
+     - Responds with read-only LLM answer (no tools, max 4 000 chars)
 
 ### Detection engine (`packages/core/detection/engine.py`)
 
@@ -95,7 +102,7 @@ SQLAlchemy 2.x async ORM: `Repo`, `PRAnalysis`, `Finding`, `ThreatSnapshot`, `Au
 
 ### Configuration (`apps/api/config.py`)
 
-Settings loaded via Pydantic `BaseSettings`. Copy `.env.example` to `.env`. LLM defaults to Ollama (`OLLAMA_BASE_URL`, `LLM_PRIMARY_MODEL=qwen2.5-coder:32b`) for local dev — no external API key required for the detection layer.
+Settings loaded via Pydantic `BaseSettings`. Create a `.env` file from the variables documented in `config.py`. The code defaults to Ollama (`OLLAMA_BASE_URL`, `LLM_PRIMARY_MODEL=qwen2.5-coder:32b`) for local dev — no external API key required. The Docker Compose dev stack sets `LLM_PRIMARY_MODEL=claude-sonnet-4-6` (Anthropic) by default; override via `.env` to use Ollama or GPT-4o.
 
 ## Validation after every code change
 
