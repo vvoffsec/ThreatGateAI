@@ -1,0 +1,99 @@
+name: ThreatGateAI Self-Check
+
+# ThreatGateAI reviews its own PRs — dogfooding the product on its own codebase.
+# This is the core "resume proof" workflow: the tool that reviews AI security
+# vulnerabilities is itself reviewed by the same tool.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+
+permissions:
+  contents: read
+  checks: write
+  pull-requests: write
+
+jobs:
+  self-review:
+    name: ThreatGateAI Self-Review
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Full history for threat diff baseline
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+
+      - name: Install dependencies
+        run: uv sync --frozen --all-extras
+
+      - name: Run ThreatGateAI self-analysis
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          REPO_FULL_NAME: ${{ github.repository }}
+        run: |
+          # Run the detection engine directly (no GitHub App webhook needed for self-check)
+          python -c "
+          import asyncio
+          import subprocess
+          import json
+          import os
+
+          # Get PR diff using git
+          result = subprocess.run(
+              ['git', 'diff', os.environ['BASE_SHA'], os.environ['HEAD_SHA']],
+              capture_output=True, text=True
+          )
+          diff = result.stdout
+
+          # Get changed files
+          files_result = subprocess.run(
+              ['git', 'diff', '--name-status', os.environ['BASE_SHA'], os.environ['HEAD_SHA']],
+              capture_output=True, text=True
+          )
+          changed_files = [
+              {'filename': line.split('\t')[1], 'patch': '', 'additions': 0, 'deletions': 0}
+              for line in files_result.stdout.splitlines()
+              if line and '\t' in line
+          ]
+
+          # Import and run engine
+          import sys
+          sys.path.insert(0, '.')
+          from packages.core.detection.engine import run_detection_engine
+          import asyncio
+
+          async def run():
+              result = await run_detection_engine(
+                  diff_content=diff,
+                  changed_files=changed_files,
+                  anthropic_api_key=os.environ.get('ANTHROPIC_API_KEY', ''),
+                  model='claude-sonnet-4-6',
+              )
+              print(json.dumps({
+                  'conclusion': result.conclusion,
+                  'finding_counts': result.finding_counts,
+                  'status': result.status,
+              }, indent=2))
+              # Exit with non-zero if Critical/High found (blocks CI)
+              if result.conclusion == 'failure':
+                  sys.exit(1)
+
+          asyncio.run(run())
+          "
+
+      - name: Upload self-check report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: threatgateai-self-check-${{ github.event.pull_request.number }}
+          path: |
+            semgrep-*.json
+          retention-days: 30

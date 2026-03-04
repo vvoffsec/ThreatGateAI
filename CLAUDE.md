@@ -1,0 +1,117 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Commands
+
+```bash
+# Install dependencies (always use frozen lockfile)
+uv sync --frozen
+
+# Start all infrastructure (Redis + PostgreSQL)
+docker compose -f infra/docker-compose.yml up -d
+
+# Run database migrations
+uv run alembic -c alembic/alembic.ini upgrade head
+
+# Start API server (dev mode with hot-reload)
+uv run uvicorn apps.api.main:app --reload
+
+# Start worker (separate terminal)
+uv run python -m arq apps.worker.worker.WorkerSettings
+
+# Tests
+uv run pytest -v
+uv run pytest packages/core/detection/test_severity.py -v   # single file
+uv run pytest --cov=packages/core --cov=apps               # with coverage
+
+# Lint / format
+uv run ruff check apps/ packages/
+uv run ruff format apps/ packages/
+uv run mypy packages/core apps/api apps/worker
+
+# Security scans
+uv run bandit -r packages/core apps/api apps/worker -ll
+uv run semgrep --config packages/semgrep-rules/ packages/core apps/
+uv run detect-secrets scan --exclude-files '.env.example'
+```
+
+## Architecture
+
+ThreatGateAI is a **uv workspace monorepo** with two apps and two packages:
+
+```
+apps/api/       → FastAPI webhook receiver (HTTP 202 + ARQ enqueue)
+apps/worker/    → ARQ async task worker (runs detection pipeline)
+packages/core/  → Shared library (detection, agent, github_app, models)
+packages/semgrep-rules/  → Custom Semgrep YAML rules for agentic AI
+```
+
+### Request lifecycle
+
+1. GitHub webhook → `POST /webhooks/github` (apps/api/routers/webhooks.py)
+2. `SignatureVerificationMiddleware` validates HMAC-SHA256 + deduplicates by X-GitHub-Delivery GUID in Redis (TTL 10 min)
+3. API returns HTTP 202 immediately; enqueues `analyze_pr` job via ARQ
+4. Worker picks up the job (`apps/worker/tasks/analyze_pr.py`) — 10-step pipeline:
+   - Acquire GitHub installation token (cached in Redis)
+   - Create check run `in_progress`
+   - Fetch PR diff files
+   - Run detection engine (3 parallel layers)
+   - Persist to PostgreSQL
+   - Update check run with annotations
+   - Post/update idempotent PR comment
+   - Write INSERT-only audit log
+
+### Detection engine (`packages/core/detection/engine.py`)
+
+Three layers run in order, with layers 2+3 concurrent:
+
+- **Layer 1 (deterministic):** `secret_scanner.py` — detect-secrets + regex; runs first, redacts secrets from diff before LLM ever sees it
+- **Layer 2 (Semgrep):** `semgrep_runner.py` — community rules + 7 custom agentic-AI rules; binary SHA256-verified at worker startup
+- **Layer 3 (LLM):** `llm_analyzer.py` — Instructor + Pydantic structured output via Anthropic/OpenAI; uses sandwich prompting + pre-filter regex against known injection patterns
+
+Results are merged in `severity.py`: cross-layer confirmation boosts confidence (×1.5), LLM-only Critical → downgraded to High, LLM-only with confidence < 0.70 → informational.
+
+**Fail-closed gate** (`compute_merge_gate`): Critical/High → `failure`; LLM unavailable/timeout → `neutral` (never silently passes); Medium/Low only → `neutral`; clean + LLM completed → `success`.
+
+### LangGraph agents (`packages/core/agent/graph.py`)
+
+Two compiled `StateGraph` instances, both with `recursion_limit=25`:
+
+- **SecurityReviewGraph:** `summarize_pr → analyze_security → generate_findings`
+- **PatchGeneratorGraph:** `generate_patch → validate_patch → semgrep_scan_patch`
+
+Security invariants: per-node tool whitelists via `.bind_tools()` (architectural, not prompt-based); `REVIEW_TOOLS ≠ PATCH_TOOLS`; no pickle checkpointing (JSON-serializable state only); patch PRs are never auto-merged (hardcoded constraint).
+
+### GitHub App layer (`packages/core/github_app/`)
+
+- `client.py` — JWT → installation token, cached in Redis with TTL
+- `check_runs.py` — check run lifecycle + annotation pagination (max 50 annotations, GitHub limit)
+- `pr_comment.py` — idempotent comment: stores `comment_id` in Redis, updates same comment on re-push
+
+### Data models (`packages/core/models/`)
+
+SQLAlchemy 2.x async ORM: `Repo`, `PRAnalysis`, `Finding`, `ThreatSnapshot`, `AuditLog`. The `audit_logs` table is INSERT-only (app role has no DELETE/UPDATE). `Finding.content_hash` is computed from `(file_path, code_snippet, rule_id)` for deduplication across re-runs.
+
+### Configuration (`apps/api/config.py`)
+
+Settings loaded via Pydantic `BaseSettings`. Copy `.env.example` to `.env`. LLM defaults to Ollama (`OLLAMA_BASE_URL`, `LLM_PRIMARY_MODEL=qwen2.5-coder:32b`) for local dev — no external API key required for the detection layer.
+
+## Validation after every code change
+
+After every code change, run the following in order:
+
+```bash
+uv run ruff check apps/ packages/        # lint
+uv run ruff format apps/ packages/       # format
+uv run mypy packages/core apps/api apps/worker  # type check
+uv run pytest -v                          # tests
+```
+
+All four must pass before the change is considered complete. Fix any errors before moving on.
+
+## Security-first conventions
+
+Every new detection rule must include `owasp_agentic`, `maestro_layer`, and `cwe_id` fields. Every new LangGraph tool must be explicitly added to either `REVIEW_TOOLS` or `PATCH_TOOLS` in `packages/core/agent/tools.py` — tools are not shared between graphs. The `NormalizedFinding.false_positive` flag gates the merge gate; never set it in automated code without human confirmation.
+
+When adding a new severity rule, update `apply_severity_rules` in `severity.py` and document the MAESTRO/OWASP rationale inline.

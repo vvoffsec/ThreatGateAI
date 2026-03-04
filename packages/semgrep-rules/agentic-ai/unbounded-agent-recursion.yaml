@@ -1,0 +1,43 @@
+rules:
+  - id: unbounded-agent-recursion
+    languages: [python]
+    severity: WARNING
+    message: >
+      LangGraph graph compiled without recursion_limit. An adversarial or
+      malformed input can trigger infinite agent recursion, exhausting worker
+      CPU and memory (DoS). OWASP AGA-09 (Overreliance). MAESTRO L3. CWE-400.
+      Fix: always set recursion_limit when compiling the graph:
+        graph.compile(checkpointer=..., recursion_limit=25)
+    metadata:
+      cwe: CWE-400
+      cwe_description: Uncontrolled Resource Consumption
+      owasp_agentic: AGA-09
+      maestro_layer: L3-AgentFramework
+      stride_category: DenialOfService
+      confidence: HIGH
+      fix: Add recursion_limit=25 (or appropriate value) to graph.compile()
+
+    pattern: $GRAPH.compile(...)
+    pattern-not: $GRAPH.compile(..., recursion_limit=..., ...)
+
+  - id: unbounded-agent-recursion-stategraph
+    languages: [python]
+    severity: WARNING
+    message: >
+      StateGraph compiled without recursion_limit. Unbounded recursion can
+      exhaust system resources. OWASP AGA-09. MAESTRO L3. CWE-400.
+    metadata:
+      cwe: CWE-400
+      owasp_agentic: AGA-09
+      maestro_layer: L3-AgentFramework
+      confidence: MEDIUM
+
+    patterns:
+      - pattern: |
+          $G = StateGraph(...)
+          ...
+          $G.compile()
+      - pattern-not: |
+          $G = StateGraph(...)
+          ...
+          $G.compile(..., recursion_limit=..., ...)

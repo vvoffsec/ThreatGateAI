@@ -1,0 +1,112 @@
+rules:
+  - id: missing-human-in-loop-destructive-tool
+    languages: [python]
+    severity: ERROR
+    message: >
+      A @tool-decorated function performs a destructive operation (file deletion,
+      database modification, network write) without a human-in-the-loop (HITL)
+      interrupt node in the LangGraph state machine. If an LLM calls this tool
+      autonomously, irreversible damage can occur.
+      OWASP AGA-05 (Inadequate Human Oversight). MAESTRO L3. CWE-284.
+      Fix: Add an interrupt_before or interrupt_after node in LangGraph for any
+      tool that causes side effects. Require explicit human approval before
+      destructive actions execute.
+    metadata:
+      cwe: CWE-284
+      cwe_description: Improper Access Control
+      owasp_agentic: AGA-05
+      maestro_layer: L3-AgentFramework
+      stride_category: ElevationOfPrivilege
+      confidence: MEDIUM
+
+    patterns:
+      - pattern-either:
+          # File operations
+          - pattern: |
+              @tool
+              def $FUNC(...):
+                  ...
+                  os.remove(...)
+          - pattern: |
+              @tool
+              def $FUNC(...):
+                  ...
+                  shutil.rmtree(...)
+          - pattern: |
+              @tool
+              def $FUNC(...):
+                  ...
+                  os.unlink(...)
+          # Shell execution
+          - pattern: |
+              @tool
+              def $FUNC(...):
+                  ...
+                  subprocess.run(...)
+          - pattern: |
+              @tool
+              def $FUNC(...):
+                  ...
+                  os.system(...)
+          # Database modifications
+          - pattern: |
+              @tool
+              def $FUNC(...):
+                  ...
+                  $SESSION.delete(...)
+          - pattern: |
+              @tool
+              def $FUNC(...):
+                  ...
+                  $DB.execute("DELETE ...")
+          # Network writes
+          - pattern: |
+              @tool
+              def $FUNC(...):
+                  ...
+                  $CLIENT.post(...)
+          - pattern: |
+              @tool
+              def $FUNC(...):
+                  ...
+                  $CLIENT.put(...)
+          - pattern: |
+              @tool
+              def $FUNC(...):
+                  ...
+                  $CLIENT.delete(...)
+
+  - id: missing-human-in-loop-async-tool
+    languages: [python]
+    severity: ERROR
+    message: >
+      An async @tool-decorated function performs destructive operations without HITL.
+      OWASP AGA-05. MAESTRO L3. CWE-284.
+    metadata:
+      cwe: CWE-284
+      owasp_agentic: AGA-05
+      maestro_layer: L3-AgentFramework
+      confidence: MEDIUM
+
+    patterns:
+      - pattern-either:
+          - pattern: |
+              @tool
+              async def $FUNC(...):
+                  ...
+                  os.remove(...)
+          - pattern: |
+              @tool
+              async def $FUNC(...):
+                  ...
+                  subprocess.run(...)
+          - pattern: |
+              @tool
+              async def $FUNC(...):
+                  ...
+                  await $CLIENT.post(...)
+          - pattern: |
+              @tool
+              async def $FUNC(...):
+                  ...
+                  await $CLIENT.delete(...)

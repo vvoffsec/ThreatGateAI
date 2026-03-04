@@ -1,0 +1,173 @@
+# ThreatGateAI STRIDE-per-Trust-Boundary Analysis
+# Version: 0.1.0 | Date: 2026-03-03
+
+metadata:
+  system: ThreatGateAI
+  version: "0.1.0"
+  methodology: STRIDE-per-element
+  trust_boundaries:
+    - id: TB-1
+      name: "Internet → FastAPI (Webhook Ingress)"
+      component: apps/api/routers/webhooks.py
+    - id: TB-2
+      name: "FastAPI → Redis (Job Enqueue)"
+      component: apps/api/routers/webhooks.py → Redis
+    - id: TB-3
+      name: "Redis → ARQ Worker (Job Execution)"
+      component: apps/worker/worker.py
+    - id: TB-4
+      name: "Worker → PostgreSQL (Persistence)"
+      component: apps/worker/tasks/analyze_pr.py → PostgreSQL
+    - id: TB-5
+      name: "Worker → External APIs (GitHub, Anthropic, Semgrep)"
+      component: packages/core/github_app/client.py, packages/core/detection/
+    - id: TB-6
+      name: "Worker → Filesystem (Semgrep Temp Files)"
+      component: packages/core/detection/semgrep_runner.py
+
+stride_analysis:
+  - trust_boundary: TB-1
+    component: "POST /webhooks/github"
+    threats:
+      spoofing:
+        threat: "Forged webhook from non-GitHub source"
+        mitigation: "HMAC-SHA256 X-Hub-Signature-256, constant-time comparison"
+        implementation: apps/api/middleware/signature_verify.py
+        status: implemented
+      tampering:
+        threat: "Webhook payload modified in transit (MITM)"
+        mitigation: "TLS (GitHub enforces HTTPS) + HMAC integrity covers body"
+        status: implemented
+      repudiation:
+        threat: "GitHub denies sending event; no proof of delivery"
+        mitigation: "Store raw body + X-GitHub-Delivery GUID in audit_log before processing"
+        status: implemented
+      information_disclosure:
+        threat: "PR code content exposed in webhook request logs"
+        mitigation: "Structured log policy: no PR content, only SHAs and IDs"
+        implementation: apps/api/middleware/audit_log.py
+        status: implemented
+      denial_of_service:
+        threat: "Webhook flood from legitimate or spoofed source"
+        mitigation: "Per-installation rate limit (50 req/min via Redis counter)"
+        implementation: apps/api/routers/webhooks.py
+        status: implemented
+      elevation_of_privilege:
+        threat: "Stale delivery replayed with new timestamp"
+        mitigation: "X-GitHub-Delivery GUID dedup in Redis (TTL=10min)"
+        status: implemented
+
+  - trust_boundary: TB-2
+    component: "FastAPI → Redis (ARQ enqueue)"
+    threats:
+      spoofing:
+        threat: "Attacker directly enqueues jobs into Redis"
+        mitigation: "Redis AUTH password required; not exposed to public network"
+        status: partially_implemented
+      tampering:
+        threat: "Job payload modified between enqueue and dequeue"
+        mitigation: "Redis TLS in production; job validated with typed parameters"
+        status: planned
+      denial_of_service:
+        threat: "Redis flooded with jobs; worker backlog unbounded"
+        mitigation: "ARQ_MAX_JOBS limit; rate limit before enqueue"
+        status: partially_implemented
+
+  - trust_boundary: TB-3
+    component: "ARQ Worker job execution"
+    threats:
+      spoofing:
+        threat: "Malicious diff content executes attacker code paths"
+        mitigation: "Semgrep shell=False; LLM tool whitelist; no eval() on diff"
+        status: implemented
+      tampering:
+        threat: "Compromised Python dependency modifies analysis results"
+        mitigation: "Pinned lockfile with hashes; SBOM + CVE scan in CI"
+        status: partially_implemented
+      repudiation:
+        threat: "Agent makes unauthorized tool calls with no trace"
+        mitigation: "Every LangGraph tool call emits structlog event + audit_log entry"
+        implementation: packages/core/agent/tools.py
+        status: implemented
+      information_disclosure:
+        threat: "LLM receives PR secrets (API keys in diff)"
+        mitigation: "detect-secrets pre-redacts secrets before LLM submission"
+        implementation: packages/core/detection/secret_scanner.py
+        status: implemented
+      denial_of_service:
+        threat: "Large PR exhausts worker memory (500KB diff)"
+        mitigation: "Diff size limit 500KB; Semgrep timeout 30s; LLM timeout 60s"
+        status: implemented
+      elevation_of_privilege:
+        threat: "Prompt injection → unauthorized tool call (e.g. exec_shell)"
+        mitigation: "Per-node tool whitelist in LangGraph (architectural); recursion_limit=25"
+        implementation: packages/core/agent/graph.py
+        status: implemented
+
+  - trust_boundary: TB-4
+    component: "Worker → PostgreSQL"
+    threats:
+      spoofing:
+        threat: "DB client spoofed by MITM on DB connection"
+        mitigation: "TLS on PostgreSQL connection (require_ssl in prod)"
+        status: planned
+      tampering:
+        threat: "SQL injection via finding data"
+        mitigation: "ORM-only (SQLAlchemy): no raw SQL with user data; parameterized queries only"
+        implementation: packages/core/models/
+        status: implemented
+      repudiation:
+        threat: "Audit log tampered by DB attacker"
+        mitigation: "App user: INSERT-only on audit_logs. REVOKE UPDATE/DELETE."
+        implementation: alembic/versions/0001_initial_schema.py
+        status: implemented
+      information_disclosure:
+        threat: "Finding code snippets expose proprietary code"
+        mitigation: "Encryption at rest (managed DB, AES-256); purge after 30 days"
+        status: partially_implemented
+
+  - trust_boundary: TB-5
+    component: "Worker → External APIs"
+    threats:
+      spoofing:
+        threat: "MITM on GitHub API / Anthropic API connection"
+        mitigation: "TLS verify=True (system CA bundle); cert pinning planned for V2"
+        status: partially_implemented
+      tampering:
+        threat: "LLM API returns malicious patch code or manipulated analysis"
+        mitigation: "Dual-LLM patch validation; Semgrep re-scan; no auto-merge"
+        status: implemented
+      repudiation:
+        threat: "LLM provider denies generating a specific finding (liability)"
+        mitigation: "Store LLM response hash + model + timestamp in pr_analyses"
+        status: planned
+      information_disclosure:
+        threat: "PR diff sent to LLM provider without DPA"
+        mitigation: "Data Processing Agreement with Anthropic; Ollama local option planned"
+        status: partially_implemented
+      denial_of_service:
+        threat: "GitHub API rate limit exhausted (5000 req/hr)"
+        mitigation: "Exponential backoff; per-installation rate limit; Semgrep-only fallback"
+        status: partially_implemented
+      elevation_of_privilege:
+        threat: "Installation token used beyond intended repo scope"
+        mitigation: "Token scoped per installation; short-lived (TTL 55min); revocable"
+        status: implemented
+
+  - trust_boundary: TB-6
+    component: "Worker → Filesystem (Semgrep temp files)"
+    threats:
+      tampering:
+        threat: "Temp files modified by another process during scan"
+        mitigation: "Unique temp directory per scan (tempfile.TemporaryDirectory); auto-cleanup"
+        implementation: packages/core/detection/semgrep_runner.py
+        status: implemented
+      information_disclosure:
+        threat: "Temp files with PR content not cleaned up after crash"
+        mitigation: "Context manager (TemporaryDirectory) ensures cleanup even on exception"
+        status: implemented
+      elevation_of_privilege:
+        threat: "Path traversal in filename → write outside temp dir"
+        mitigation: "Filename validated (no absolute paths, no '..' components)"
+        implementation: packages/core/detection/semgrep_runner.py
+        status: implemented

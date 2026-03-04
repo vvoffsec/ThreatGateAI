@@ -1,0 +1,142 @@
+version: "3.9"
+
+# ThreatGateAI local development stack
+# Services: api, worker, redis, postgres
+# Usage: docker compose up -d
+# Logs:  docker compose logs -f api worker
+
+x-common-env: &common-env
+  APP_ENV: development
+  LOG_LEVEL: DEBUG
+  DATABASE_URL: postgresql+asyncpg://threatgateai:threatgateai_dev@postgres:5432/threatgateai
+  REDIS_URL: redis://redis:6379/0
+  # Copy .env.example to .env and fill in real values:
+  GITHUB_APP_ID: ${GITHUB_APP_ID:-}
+  GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-dev-secret-replace-me}
+  GITHUB_APP_PRIVATE_KEY_PATH: /run/secrets/github_private_key
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  LLM_PRIMARY_MODEL: claude-sonnet-4-6
+  WORKER_CONCURRENCY: "3"
+
+services:
+  # ──────────────────────────────────────────────
+  # FastAPI webhook + REST server
+  # ──────────────────────────────────────────────
+  api:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.api
+    image: threatgateai-api:dev
+    container_name: threatgateai-api
+    ports:
+      - "8000:8000"
+    environment:
+      <<: *common-env
+    env_file:
+      - ../.env
+    volumes:
+      - ../:/app:ro  # Mount source read-only for development hot-reload
+      - github-key:/run/secrets:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    command: >
+      uvicorn apps.api.main:app
+      --host 0.0.0.0
+      --port 8000
+      --reload
+      --reload-dir /app/apps/api
+      --reload-dir /app/packages/core
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    security_opt:
+      - no-new-privileges:true
+    user: "1000:1000"
+
+  # ──────────────────────────────────────────────
+  # ARQ async task worker
+  # ──────────────────────────────────────────────
+  worker:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.worker
+    image: threatgateai-worker:dev
+    container_name: threatgateai-worker
+    environment:
+      <<: *common-env
+    env_file:
+      - ../.env
+    volumes:
+      - ../:/app:ro
+      - github-key:/run/secrets:ro
+      - semgrep-tmp:/tmp:rw  # Semgrep needs writable temp
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    command: python -m arq apps.worker.worker.WorkerSettings
+    security_opt:
+      - no-new-privileges:true
+    user: "1000:1000"
+    mem_limit: 512m
+    cpus: "1.0"
+
+  # ──────────────────────────────────────────────
+  # Redis 7 (job broker + token cache)
+  # ──────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: threatgateai-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    command: >
+      redis-server
+      --appendonly yes
+      --maxmemory 256mb
+      --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  # ──────────────────────────────────────────────
+  # PostgreSQL 16
+  # ──────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: threatgateai-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: threatgateai
+      POSTGRES_PASSWORD: threatgateai_dev
+      POSTGRES_DB: threatgateai
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U threatgateai -d threatgateai"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  redis-data:
+  postgres-data:
+  github-key:
+  semgrep-tmp:

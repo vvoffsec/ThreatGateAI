@@ -1,0 +1,106 @@
+rules:
+  - id: llm-output-unvalidated-exec
+    languages: [python]
+    severity: ERROR
+    message: >
+      LLM output passed directly to exec/eval/subprocess without validation.
+      This creates a prompt injection → RCE chain: an attacker who controls any
+      part of the LLM's context (documents, tool results, user messages) can
+      cause the LLM to output a malicious command that gets executed.
+      OWASP AGA-03 (Excessive Agency). MAESTRO L3 (Agent Framework). CWE-94.
+      Fix: validate all tool calls against a strict whitelist schema BEFORE execution.
+      Never pass LLM output directly to exec/eval/subprocess/os.system.
+    metadata:
+      cwe: CWE-94
+      cwe_description: Improper Control of Generation of Code
+      owasp_agentic: AGA-03
+      owasp_agentic_description: Excessive Agency — Unrestricted code execution
+      maestro_layer: L3-AgentFramework
+      stride_category: ElevationOfPrivilege
+      confidence: HIGH
+      references:
+        - https://owasp.org/www-project-top-10-for-large-language-model-applications/
+        - https://genai.owasp.org/llmrisk/llm09-misinformation/
+      fix: |
+        Use a strict tool call schema (Pydantic model) to validate LLM output
+        before dispatching. Maintain an explicit allowlist of permitted operations.
+        Example:
+          class AllowedToolCall(BaseModel):
+              tool_name: Literal["read_file", "run_tests"]  # whitelist
+              arguments: dict[str, str]
+          call = AllowedToolCall.model_validate(llm_response)  # raises on invalid
+          DISPATCH_TABLE[call.tool_name](**call.arguments)  # safe dispatch
+
+    patterns:
+      - pattern-either:
+          # Pattern 1: LLM invoke result → exec
+          - pattern: |
+              $R = $LLM.invoke(...)
+              ...
+              exec($R.$FIELD)
+          # Pattern 2: LLM response → eval
+          - pattern: |
+              $R = $LLM.invoke(...)
+              ...
+              eval($R)
+          # Pattern 3: LLM output → subprocess shell=True
+          - pattern: |
+              $R = $LLM.invoke(...)
+              ...
+              subprocess.run($R, ..., shell=True, ...)
+          # Pattern 4: LLM tool run → exec
+          - pattern: |
+              $R = $TOOL.run(...)
+              ...
+              exec($R)
+          # Pattern 5: LangChain agent output → exec
+          - pattern: |
+              $R = $AGENT.run(...)
+              ...
+              exec($R)
+          # Pattern 6: LLM response dict field → os.system
+          - pattern: |
+              $R = $LLM.invoke(...)
+              ...
+              os.system($R["command"])
+          # Pattern 7: LLM response → subprocess via variable
+          - pattern: |
+              $CMD = $LLM.invoke(...)["command"]
+              subprocess.run($CMD, ...)
+          # Pattern 8: eval of LLM-generated code
+          - pattern: |
+              $CODE = $LLM.invoke(...)
+              ...
+              eval($CODE)
+          # Pattern 9: exec with getattr on LLM result
+          - pattern: |
+              $R = $LLM.invoke(...)
+              ...
+              exec(getattr($R, ...))
+
+  - id: llm-output-unvalidated-exec-async
+    languages: [python]
+    severity: ERROR
+    message: >
+      Async LLM output passed directly to exec/eval/subprocess without validation.
+      Same prompt injection → RCE risk as synchronous variant.
+      OWASP AGA-03. MAESTRO L3. CWE-94.
+    metadata:
+      cwe: CWE-94
+      owasp_agentic: AGA-03
+      maestro_layer: L3-AgentFramework
+      confidence: HIGH
+    patterns:
+      - pattern-either:
+          - pattern: |
+              $R = await $LLM.ainvoke(...)
+              ...
+              exec($R.$FIELD)
+          - pattern: |
+              $R = await $LLM.ainvoke(...)
+              ...
+              eval($R)
+          - pattern: |
+              $R = await $LLM.ainvoke(...)
+              ...
+              subprocess.run($R, ...)

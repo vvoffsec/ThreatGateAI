@@ -1,0 +1,88 @@
+rules:
+  - id: unpinned-ai-dependency-requirements
+    languages: [generic]
+    severity: WARNING
+    message: >
+      AI/LLM library not pinned to an exact version in requirements.txt.
+      An unpinned dependency (using >= or ~=) can automatically upgrade to
+      a compromised or breaking version in CI, supply chain attack risk.
+      OWASP AGA-07 (Supply Chain Vulnerabilities). MAESTRO L7. CWE-1395.
+      Fix: pin to exact version with hash verification:
+        langchain==0.3.0  # or use pip-compile with --generate-hashes
+    metadata:
+      cwe: CWE-1395
+      owasp_agentic: AGA-07
+      maestro_layer: L7-AgentEcosystem
+      confidence: HIGH
+
+    paths:
+      include:
+        - "requirements*.txt"
+        - "requirements/*.txt"
+
+    patterns:
+      - pattern-either:
+          - pattern: "langchain>="
+          - pattern: "langchain~="
+          - pattern: "langchain<"
+          - pattern: "openai>="
+          - pattern: "openai~="
+          - pattern: "anthropic>="
+          - pattern: "anthropic~="
+          - pattern: "langgraph>="
+          - pattern: "langgraph~="
+          - pattern: "instructor>="
+          - pattern: "instructor~="
+          - pattern: "langchain-anthropic>="
+          - pattern: "langchain-openai>="
+          - pattern: "transformers>="
+          - pattern: "transformers~="
+          - pattern: "llama-index>="
+          - pattern: "llama_index>="
+          - pattern: "autogen>="
+          - pattern: "crewai>="
+          - pattern: "semantic-kernel>="
+
+  - id: unpinned-ai-dependency-pyproject
+    languages: [toml]
+    severity: WARNING
+    message: >
+      AI/LLM library uses a range specifier in pyproject.toml instead of exact version.
+      For security-critical AI dependencies, pin to exact version.
+      OWASP AGA-07. MAESTRO L7. CWE-1395.
+    metadata:
+      cwe: CWE-1395
+      owasp_agentic: AGA-07
+      maestro_layer: L7-AgentEcosystem
+      confidence: MEDIUM
+
+    paths:
+      include:
+        - "pyproject.toml"
+
+    patterns:
+      - pattern-either:
+          - pattern: '"langchain>=...'
+          - pattern: '"openai>=...'
+          - pattern: '"anthropic>=...'
+          - pattern: '"langgraph>=...'
+          - pattern: '"instructor>=...'
+
+  - id: semgrep-not-hash-pinned
+    languages: [toml, generic]
+    severity: WARNING
+    message: >
+      semgrep dependency is not hash-pinned. The Semgrep package has elevated
+      trust in ThreatGateAI's pipeline — it runs code analysis with filesystem access.
+      A compromised semgrep release could corrupt analysis results (Chain C attack).
+      MAESTRO L7. Use 'uv add semgrep==X.Y.Z' and commit uv.lock.
+    metadata:
+      owasp_agentic: AGA-07
+      maestro_layer: L7-AgentEcosystem
+      confidence: MEDIUM
+
+    paths:
+      include:
+        - "pyproject.toml"
+
+    pattern: '"semgrep>='

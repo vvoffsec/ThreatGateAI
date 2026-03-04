@@ -1,0 +1,53 @@
+rules:
+  - id: tool-call-injection-dynamic-dispatch
+    languages: [python]
+    severity: ERROR
+    message: >
+      Dynamic tool dispatch using getattr or eval on LLM output enables tool call
+      injection: an attacker who controls the LLM's context can cause the agent to
+      invoke any function in the codebase. Use an explicit dispatch table (dict)
+      with a strict allowlist instead.
+      OWASP AGA-06 (Tool Misuse Exploitation). MAESTRO L3. CWE-77.
+      Fix:
+        ALLOWED_TOOLS = {"read_file": read_file, "run_tests": run_tests}
+        fn = ALLOWED_TOOLS.get(tool_name)
+        if fn is None: raise ToolNotPermittedError(tool_name)
+        result = fn(**validated_args)
+    metadata:
+      cwe: CWE-77
+      cwe_description: Improper Neutralization of Special Elements used in a Command
+      owasp_agentic: AGA-06
+      maestro_layer: L3-AgentFramework
+      stride_category: ElevationOfPrivilege
+      confidence: HIGH
+
+    patterns:
+      - pattern-either:
+          # getattr dispatch on LLM-provided tool name
+          - pattern: getattr($OBJ, $LLM_OUTPUT.tool_name)(...)
+          - pattern: getattr($OBJ, $LLM_OUTPUT["tool_name"])(...)
+          - pattern: getattr($OBJ, $TOOL_NAME)(...) where $TOOL_NAME is $LLM.$ANY
+          # eval of tool call
+          - pattern: eval(f"$PREFIX.{$LLM_OUTPUT.tool_name}(...)")
+          # globals/locals lookup by LLM-provided name
+          - pattern: globals()[$LLM_OUTPUT.tool_name](...)
+          - pattern: locals()[$TOOL_NAME](...)
+
+  - id: tool-call-injection-unvalidated-args
+    languages: [python]
+    severity: WARNING
+    message: >
+      Tool called with unvalidated arguments from LLM output (dict expansion).
+      If the LLM returns extra keys, they may reach sensitive function parameters.
+      OWASP AGA-06. MAESTRO L3. CWE-20.
+      Fix: validate tool arguments against a strict Pydantic schema before passing.
+    metadata:
+      cwe: CWE-20
+      owasp_agentic: AGA-06
+      maestro_layer: L3-AgentFramework
+      confidence: MEDIUM
+
+    patterns:
+      - pattern-either:
+          - pattern: $FUNC(**$LLM_OUTPUT.arguments)
+          - pattern: $FUNC(**$LLM_RESPONSE["arguments"])

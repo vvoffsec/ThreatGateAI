@@ -1,0 +1,48 @@
+# ThreatGateAI API Dockerfile
+# Multi-stage build: builder → runtime
+# Security: non-root user, no-new-privileges, minimal base image
+
+# ── Stage 1: builder ──────────────────────────────────────────────
+FROM python:3.12-slim AS builder
+
+WORKDIR /build
+
+# Install uv
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+
+# Copy dependency files (cache layer)
+COPY pyproject.toml uv.lock* ./
+COPY apps/api/pyproject.toml ./apps/api/
+COPY packages/core/pyproject.toml ./packages/core/
+
+# Install dependencies to /build/.venv (hash-pinned from uv.lock)
+# --frozen: fail if uv.lock is out of date (supply chain protection)
+RUN uv sync --frozen --no-dev --python 3.12
+
+# ── Stage 2: runtime ─────────────────────────────────────────────
+FROM python:3.12-slim AS runtime
+
+# Create non-root user (UID=1000)
+RUN groupadd -r -g 1000 threatgateai && \
+    useradd -r -u 1000 -g threatgateai -m -s /bin/false threatgateai
+
+WORKDIR /app
+
+# Copy virtualenv from builder
+COPY --from=builder /build/.venv /app/.venv
+ENV PATH="/app/.venv/bin:$PATH"
+
+# Copy application source
+COPY apps/ ./apps/
+COPY packages/ ./packages/
+
+# Runtime user
+USER 1000:1000
+
+EXPOSE 8000
+
+# Security: no-new-privileges enforced by Docker Compose security_opt
+CMD ["uvicorn", "apps.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
+
+HEALTHCHECK --interval=10s --timeout=5s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"

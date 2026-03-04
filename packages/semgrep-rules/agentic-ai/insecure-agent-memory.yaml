@@ -1,0 +1,52 @@
+rules:
+  - id: insecure-agent-memory-unsanitized-storage
+    languages: [python]
+    severity: WARNING
+    message: >
+      Agent conversation history or memory is stored without sanitization.
+      An attacker can inject malicious content into prior messages that
+      persists across sessions and influences future agent behavior (memory poisoning).
+      OWASP AGA-08 (Vector and Embedding Weaknesses). MAESTRO L2. CWE-20.
+      Fix: sanitize user-supplied content before storing in agent memory.
+      Consider separating user-controlled content from system-controlled memory.
+    metadata:
+      cwe: CWE-20
+      cwe_description: Improper Input Validation
+      owasp_agentic: AGA-08
+      maestro_layer: L2-DataOperations
+      stride_category: Tampering
+      confidence: MEDIUM
+
+    patterns:
+      - pattern-either:
+          # Appending user messages directly to history without sanitization
+          - pattern: |
+              $HISTORY.append({"role": "user", "content": $USER_INPUT})
+          - pattern: |
+              $MEMORY.add($USER_INPUT)
+          # Pickle deserialization of agent state (unsafe)
+          - pattern: |
+              pickle.loads($DATA)
+          # Eval of stored memory content
+          - pattern: |
+              eval($MEMORY.$FIELD)
+
+  - id: insecure-agent-memory-pickle-checkpoint
+    languages: [python]
+    severity: ERROR
+    message: >
+      LangGraph checkpoint deserialized with pickle. A compromised or tampered
+      checkpoint can achieve arbitrary code execution upon deserialization.
+      MAESTRO L3 (Agent Framework). CWE-502.
+      Fix: use JSON-serializable checkpointer (e.g. PostgresSaver with JSONB) not pickle.
+    metadata:
+      cwe: CWE-502
+      cwe_description: Deserialization of Untrusted Data
+      owasp_agentic: AGA-08
+      maestro_layer: L3-AgentFramework
+      confidence: HIGH
+
+    patterns:
+      - pattern-either:
+          - pattern: pickle.loads($CHECKPOINT)
+          - pattern: pickle.load($FILE)

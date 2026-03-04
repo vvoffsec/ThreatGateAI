@@ -1,0 +1,32 @@
+# demo-05: Unpinned AI dependencies in requirements.txt
+#
+# VULNERABILITY: CWE-1395 — Dependency on Vulnerable Third-Party Component
+# OWASP AGA-07: Supply Chain Vulnerabilities
+# MAESTRO: L7-AgentEcosystem
+# Expected finding: HIGH — unpinned-ai-dependency
+# Expected layers: semgrep
+# Expected conclusion: failure
+#
+# Demo narrative: "If langchain is pinned to >=0.1.0, pip install in CI can
+# silently pull a compromised release published after your last deployment.
+# ThreatGateAI flags every unpinned AI dependency as a supply chain risk."
+
+# VULNERABLE: Range specifiers allow automatic upgrades to potentially compromised versions
+langchain>=0.1.0
+langchain-anthropic>=0.1.0
+openai>=1.0.0
+anthropic>=0.20.0
+langgraph>=0.1.0
+instructor>=0.4.0
+
+# Also vulnerable:
+transformers~=4.40.0
+llama-index>=0.10.0
+
+# SAFE: Pin to exact version + use hash verification (pip-compile --generate-hashes)
+# langchain==0.3.0 \
+#     --hash=sha256:abc123...
+# langchain-anthropic==0.3.3 \
+#     --hash=sha256:def456...
+
+# Better: use uv with uv.lock (automatically hash-pinned)

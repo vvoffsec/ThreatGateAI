@@ -1,0 +1,191 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  checks: write  # For test result annotations
+
+env:
+  PYTHON_VERSION: "3.12"
+  UV_VERSION: "0.5.0"
+
+jobs:
+  # ──────────────────────────────────────────────────────────────────
+  # Lint & Type Check
+  # ──────────────────────────────────────────────────────────────────
+  lint:
+    name: Lint & Type Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - name: Set up Python
+        run: uv python install ${{ env.PYTHON_VERSION }}
+
+      - name: Install dependencies (frozen lockfile)
+        run: uv sync --frozen --all-extras
+
+      - name: Ruff lint
+        run: uv run ruff check apps/ packages/ --output-format github
+
+      - name: Ruff format check
+        run: uv run ruff format --check apps/ packages/
+
+      - name: Mypy type check
+        run: uv run mypy packages/core apps/api apps/worker
+
+  # ──────────────────────────────────────────────────────────────────
+  # Security — Bandit SAST
+  # ──────────────────────────────────────────────────────────────────
+  security-sast:
+    name: Security (Bandit + Semgrep)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - name: Install dependencies
+        run: uv sync --frozen --all-extras
+
+      - name: Bandit security scan
+        run: |
+          uv run bandit -r packages/core apps/api apps/worker \
+            -ll -f sarif -o bandit-results.sarif || true
+          uv run bandit -r packages/core apps/api apps/worker -ll
+
+      - name: Semgrep scan (custom agentic-AI rules)
+        run: |
+          uv run semgrep \
+            --config packages/semgrep-rules/agentic-ai \
+            --config packages/semgrep-rules/secrets \
+            --config packages/semgrep-rules/supply-chain \
+            --json \
+            packages/core apps/api apps/worker \
+            > semgrep-results.json || true
+          cat semgrep-results.json | python -c "
+          import json, sys
+          data = json.load(sys.stdin)
+          errors = [r for r in data.get('results', []) if r.get('extra', {}).get('severity') == 'ERROR']
+          if errors:
+              print(f'::error::Semgrep found {len(errors)} ERROR-level findings')
+              for e in errors:
+                  print(f'::error file={e[\"path\"]},line={e[\"start\"][\"line\"]}::{e[\"extra\"][\"message\"][:200]}')
+              sys.exit(1)
+          print(f'Semgrep: {len(data.get(\"results\", []))} findings (no ERROR-level blocks build)')
+          "
+
+      - name: detect-secrets scan
+        run: |
+          uv run detect-secrets scan \
+            --exclude-files '.env.example' \
+            --exclude-files 'uv.lock' \
+            > .secrets.baseline || true
+          uv run detect-secrets audit .secrets.baseline
+
+  # ──────────────────────────────────────────────────────────────────
+  # Unit Tests
+  # ──────────────────────────────────────────────────────────────────
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: threatgateai
+          POSTGRES_PASSWORD: test_password
+          POSTGRES_DB: threatgateai_test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+      redis:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+
+    env:
+      DATABASE_URL: postgresql+asyncpg://threatgateai:test_password@localhost:5432/threatgateai_test
+      REDIS_URL: redis://localhost:6379/0
+      GITHUB_APP_ID: test-app-id
+      GITHUB_WEBHOOK_SECRET: test-webhook-secret-32-bytes-long!
+      ANTHROPIC_API_KEY: sk-ant-test-key
+      APP_ENV: development
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - name: Install dependencies
+        run: uv sync --frozen --all-extras
+
+      - name: Run Alembic migrations
+        run: uv run alembic -c alembic/alembic.ini upgrade head
+
+      - name: Run pytest
+        run: |
+          uv run pytest \
+            --tb=short \
+            --cov=packages/core \
+            --cov=apps/api \
+            --cov=apps/worker \
+            --cov-report=xml \
+            --cov-report=term-missing \
+            -v
+
+      - name: Upload coverage
+        uses: codecov/codecov-action@v4
+        with:
+          file: coverage.xml
+          fail_ci_if_error: false
+
+  # ──────────────────────────────────────────────────────────────────
+  # SBOM + CVE Scan
+  # ──────────────────────────────────────────────────────────────────
+  sbom:
+    name: SBOM + CVE Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate SBOM with syft
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: spdx-json
+          artifact-name: threatgateai-sbom.spdx.json
+
+      - name: Scan SBOM with grype
+        uses: anchore/scan-action@v3
+        with:
+          sbom: threatgateai-sbom.spdx.json
+          fail-build: true
+          severity-cutoff: high  # CVSS >= 7.0 in direct deps blocks build
+          output-format: table

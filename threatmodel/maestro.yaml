@@ -1,0 +1,795 @@
+# ThreatGateAI MAESTRO Threat Model
+# Applied reflexively: ThreatGateAI itself analyzed by MAESTRO
+# Version: 0.1.0 | Date: 2026-03-03
+# Status: Active — updated on every PR via threatgate_selfcheck.yml
+
+metadata:
+  system: ThreatGateAI
+  version: "0.1.0"
+  date: "2026-03-03"
+  methodology: MAESTRO-v1.0
+  taxonomy_refs:
+    - OWASP Agentic AI Top 10
+    - STRIDE
+    - CWE Top 25
+  reviewers:
+    - ThreatGateAI Self-Review
+  last_updated_pr: null
+
+# ══════════════════════════════════════════════════════════════════
+# L1 — Foundation Model
+# ══════════════════════════════════════════════════════════════════
+l1_foundation_model:
+  threats:
+    - id: L1-T001
+      title: "LLM Hallucination — False Negative (Critical Finding Missed)"
+      description: >
+        The LLM incorrectly concludes that a piece of code is safe when it contains
+        a Critical vulnerability. This causes the merge gate to pass (or remain neutral
+        instead of failure), allowing vulnerable code to merge to main.
+      status: mitigated
+      likelihood: high
+      impact: critical
+      risk_level: high
+      stride_category: ElevationOfPrivilege
+      owasp_agentic_ref: [AGA-09]
+      cwe_ids: ["CWE-693"]
+      affected_components:
+        - packages/core/detection/llm_analyzer.py
+      mitigations:
+        - id: M-L1-001
+          description: >
+            Three-layer detection: deterministic + Semgrep layers run independently of LLM.
+            Critical/High from Semgrep alone triggers failure gate regardless of LLM output.
+          type: preventive
+          status: implemented
+          implementation_ref: packages/core/detection/engine.py
+        - id: M-L1-002
+          description: >
+            Discrepancy detection: if Semgrep finds Critical/High but LLM reports zero findings,
+            emit REVIEWER_ANOMALY and set conclusion=neutral (not success).
+          type: detective
+          status: implemented
+          implementation_ref: packages/core/detection/llm_analyzer.py:check_for_discrepancy
+
+    - id: L1-T002
+      title: "LLM Hallucination — False Positive Flood (Alert Fatigue)"
+      description: >
+        The LLM over-reports findings, flooding developers with false positives
+        and causing them to ignore legitimate security alerts.
+      status: mitigated
+      likelihood: high
+      impact: high
+      risk_level: high
+      stride_category: DenialOfService
+      owasp_agentic_ref: [AGA-09]
+      mitigations:
+        - id: M-L1-003
+          description: >
+            LLM-only Critical findings downgraded to High. LLM-only findings with
+            confidence < 0.70 downgraded to informational (excluded from merge gate).
+            Thumbs-up/down feedback stored; 5 FPs per rule → rule quarantine.
+          type: corrective
+          status: implemented
+          implementation_ref: packages/core/detection/severity.py:apply_severity_rules
+
+    - id: L1-T003
+      title: "Indirect Prompt Injection via PR Code/Comments"
+      description: >
+        An attacker embeds instructions in PR code, comments, or commit messages
+        that cause the reviewing LLM to modify its behavior — reporting no findings,
+        changing severity, or calling unauthorized tools. This is the primary
+        attack vector for ThreatGateAI's agentic component.
+      status: mitigated
+      likelihood: high
+      impact: critical
+      risk_level: critical
+      stride_category: ElevationOfPrivilege
+      owasp_agentic_ref: [AGA-01]
+      cwe_ids: ["CWE-77", "CWE-284"]
+      mitigations:
+        - id: M-L1-004
+          description: >
+            Sandwich system prompt: tool whitelist stated at start AND end of system prompt.
+            Explicit framing: diff content that resembles instructions is classified as AGA-01.
+          type: preventive
+          status: implemented
+          implementation_ref: packages/core/agent/prompts.py
+        - id: M-L1-005
+          description: >
+            Pre-filter regex: known injection patterns removed from diff before LLM submission.
+            Filtered content reported as potential AGA-01 finding to Semgrep layer.
+          type: preventive
+          status: implemented
+          implementation_ref: packages/core/detection/llm_analyzer.py:_filter_injection_patterns
+        - id: M-L1-006
+          description: >
+            Structured output (Instructor+Pydantic): LLM cannot return free-form text that bypasses
+            schema. 3 schema validation failures → fallback to Semgrep-only.
+          type: preventive
+          status: implemented
+          implementation_ref: packages/core/detection/llm_analyzer.py:PRSecurityAnalysis
+        - id: M-L1-007
+          description: >
+            Deterministic layer is injection-resistant: Semgrep runs subprocess with
+            static rules, not influenced by PR content semantics.
+          type: compensating
+          status: implemented
+
+    - id: L1-T004
+      title: "LLM Provider Outage — Gate Stuck Neutral"
+      description: >
+        Anthropic API outage causes all check runs to return neutral instead of analyzing.
+        Developers may interpret neutral as safe, creating a de facto DoS of the security gate.
+      status: mitigated
+      likelihood: medium
+      impact: high
+      risk_level: high
+      stride_category: DenialOfService
+      owasp_agentic_ref: []
+      mitigations:
+        - id: M-L1-008
+          description: >
+            Fail-closed: LLM timeout → neutral (not success). PR comment explicitly states
+            "LLM unavailable — human review required". Neutral is never silently treated as pass.
+          type: preventive
+          status: implemented
+          implementation_ref: packages/core/detection/severity.py:compute_merge_gate
+        - id: M-L1-009
+          description: >
+            Semgrep + secrets scan run independently. Even without LLM, Critical/High findings
+            from static analysis still produce conclusion=failure.
+          type: compensating
+          status: implemented
+
+    - id: L1-T005
+      title: "Large PR Truncates Context Window — Late-File Findings Missed"
+      description: >
+        A PR with >300 changed files or very large diffs exceeds the LLM context window.
+        Files beyond the truncation point are not analyzed by the LLM layer.
+      status: mitigated
+      likelihood: medium
+      impact: high
+      risk_level: medium
+      stride_category: InformationDisclosure
+      mitigations:
+        - id: M-L1-010
+          description: >
+            Diff size limit: 500KB max before truncation. Truncation noted in PR comment.
+            Semgrep scans ALL files regardless of size (subprocess, no context limit).
+          type: preventive
+          status: implemented
+          implementation_ref: apps/worker/tasks/analyze_pr.py:_fetch_pr_files_with_size_check
+
+# ══════════════════════════════════════════════════════════════════
+# L2 — Data Operations
+# ══════════════════════════════════════════════════════════════════
+l2_data_operations:
+  threats:
+    - id: L2-T001
+      title: "Poisoned PR Content Manipulates Threat Model Snapshot"
+      description: >
+        An attacker crafts a PR that causes ThreatGateAI to incorrectly update the
+        threat model baseline, creating a corrupted snapshot that makes future
+        malicious PRs appear safe (Chain C attack).
+      status: partially_mitigated
+      likelihood: medium
+      impact: high
+      risk_level: high
+      stride_category: Tampering
+      owasp_agentic_ref: [AGA-08]
+      mitigations:
+        - id: M-L2-001
+          description: >
+            Snapshot NOT updated until PR merges to protected branch. PR analysis only
+            computes a delta preview; no baseline modification occurs during review.
+          type: preventive
+          status: planned
+        - id: M-L2-002
+          description: >
+            Anomaly detection on finding counts: if snapshot update would increase/decrease
+            threat count by >50%, require human approval before writing to DB.
+          type: detective
+          status: planned
+
+    - id: L2-T002
+      title: "Redis Job Payload Malformed — Worker Crash"
+      description: >
+        A malformed ARQ job payload (e.g., missing required fields) causes the worker
+        to crash, denying analysis to the current PR.
+      status: mitigated
+      likelihood: low
+      impact: medium
+      risk_level: low
+      stride_category: DenialOfService
+      mitigations:
+        - id: M-L2-003
+          description: >
+            ARQ task functions use typed keyword arguments with defaults. Missing fields
+            logged and task fails gracefully (not crash). Worker continues to process
+            subsequent jobs.
+          type: preventive
+          status: implemented
+
+    - id: L2-T003
+      title: "Unencrypted Findings at Rest Expose Code Snippets"
+      description: >
+        Finding records contain code snippets that may include sensitive logic.
+        Unencrypted database exposure risks IP theft.
+      status: partially_mitigated
+      likelihood: medium
+      impact: high
+      risk_level: medium
+      stride_category: InformationDisclosure
+      mitigations:
+        - id: M-L2-004
+          description: >
+            PostgreSQL encryption at rest (production: managed DB with AES-256).
+            Code snippets capped at 2000 chars. Purged after 30 days (GDPR compliance).
+            DB user restricted to specific table/column access.
+          type: preventive
+          status: partially_implemented
+
+    - id: L2-T004
+      title: "Race Condition on Simultaneous Pushes — Conflicting Check Runs"
+      description: >
+        Two simultaneous pushes to the same PR branch trigger two concurrent analysis jobs,
+        resulting in duplicate or conflicting check runs.
+      status: mitigated
+      likelihood: medium
+      impact: medium
+      risk_level: low
+      stride_category: DenialOfService
+      mitigations:
+        - id: M-L2-005
+          description: >
+            Redis in-progress lock per (repo_full_name, pr_number, head_sha).
+            Second job skips if lock is held. GitHub delivery GUID deduplication catches
+            duplicate webhook deliveries.
+          type: preventive
+          status: implemented
+          implementation_ref: apps/worker/tasks/analyze_pr.py
+
+    - id: L2-T005
+      title: "Excessive Diff Retention — IP Exposure / GDPR"
+      description: >
+        Raw diff content retained indefinitely in Redis or PostgreSQL exposes
+        proprietary code snippets beyond the analysis window.
+      status: mitigated
+      likelihood: medium
+      impact: medium
+      risk_level: low
+      stride_category: InformationDisclosure
+      mitigations:
+        - id: M-L2-006
+          description: >
+            Redis diff TTL=1h. DB code_snippet purged after 30 days via scheduled cleanup.
+          type: corrective
+          status: planned
+
+# ══════════════════════════════════════════════════════════════════
+# L3 — Agent Framework
+# ══════════════════════════════════════════════════════════════════
+l3_agent_framework:
+  threats:
+    - id: L3-T001
+      title: "Tool Call Injection via Prompt Injection in PR Content"
+      description: >
+        An attacker embeds instructions in PR content that cause the LangGraph agent
+        to call a tool outside its authorized set — e.g., calling exec_shell (which doesn't
+        exist in the review graph) or write_file with malicious content.
+      status: mitigated
+      likelihood: high
+      impact: critical
+      risk_level: critical
+      stride_category: ElevationOfPrivilege
+      owasp_agentic_ref: [AGA-01, AGA-06]
+      cwe_ids: ["CWE-77", "CWE-284"]
+      mitigations:
+        - id: M-L3-001
+          description: >
+            Per-task tool whitelist enforced at graph compile time via LangGraph bind_tools().
+            Review nodes: [read_pr_diff, report_finding]. Patch nodes: [read_file_for_patch, write_patch].
+            These sets are mutually exclusive — runtime separation of privilege.
+          type: preventive
+          status: implemented
+          implementation_ref: packages/core/agent/graph.py
+          verification_method: >
+            Unit test: inject prompt requesting exec_shell; assert ToolNotPermittedError raised.
+
+    - id: L3-T002
+      title: "Unbounded Agent Recursion Exhausts Worker CPU/Memory"
+      description: >
+        Adversarial input or a bug in the graph causes LangGraph to recurse indefinitely,
+        exhausting worker resources and denying service to all subsequent PR analyses.
+      status: mitigated
+      likelihood: medium
+      impact: high
+      risk_level: high
+      stride_category: DenialOfService
+      owasp_agentic_ref: [AGA-09]
+      cwe_ids: ["CWE-400"]
+      mitigations:
+        - id: M-L3-002
+          description: >
+            recursion_limit=25 set at graph.compile() on both SecurityReviewGraph and
+            PatchGeneratorGraph. Custom Semgrep rule unbounded-agent-recursion.yaml
+            enforces this pattern on all future graphs added to the codebase.
+          type: preventive
+          status: implemented
+          implementation_ref: packages/core/agent/graph.py
+
+    - id: L3-T003
+      title: "Agent Checkpoint Poisoned via Diff Content"
+      description: >
+        If LangGraph checkpoints are stored with pickle serialization, a compromised
+        checkpoint (injected via diff content into agent state) can achieve RCE on
+        deserialization.
+      status: mitigated
+      likelihood: low
+      impact: critical
+      risk_level: high
+      stride_category: Tampering
+      owasp_agentic_ref: [AGA-08]
+      cwe_ids: ["CWE-502"]
+      mitigations:
+        - id: M-L3-003
+          description: >
+            All agent state uses JSON-serializable TypedDict structures (no pickle).
+            Custom Semgrep rule insecure-agent-memory.yaml detects pickle.loads() usage.
+          type: preventive
+          status: implemented
+
+    - id: L3-T004
+      title: "Semgrep JSON Output Parsed Unsafely — Injection into Agent State"
+      description: >
+        Malicious content in a scanned file could craft Semgrep JSON output that,
+        when parsed without validation, injects unexpected data into the agent state graph
+        (Chain C: supply chain → agent compromise).
+      status: mitigated
+      likelihood: low
+      impact: high
+      risk_level: medium
+      stride_category: Tampering
+      mitigations:
+        - id: M-L3-004
+          description: >
+            Semgrep JSON output validated field-by-field in _parse_semgrep_output().
+            Each result dict checked for expected types before use. No eval() or
+            arbitrary deserialization of Semgrep output.
+          type: preventive
+          status: implemented
+          implementation_ref: packages/core/detection/semgrep_runner.py:_parse_semgrep_output
+
+    - id: L3-T005
+      title: "Patch Tool Writes to Wrong Branch or Protected Branch"
+      description: >
+        The patch generation agent creates a branch on a protected branch (e.g., main),
+        or overwrites code on the wrong repository if installation_id is misused.
+      status: mitigated
+      likelihood: low
+      impact: high
+      risk_level: medium
+      stride_category: Tampering
+      mitigations:
+        - id: M-L3-005
+          description: >
+            Branch names are prefixed with 'threatgateai/fix-' (enforced in constants).
+            Prohibited paths list prevents modification of CI/CD, Dockerfiles, lock files.
+            Write_patch tool validates path before staging. Branch creation via GitHub API
+            (not local git) with installation token scoped to repo.
+          type: preventive
+          status: implemented
+          implementation_ref: packages/core/agent/patch_generator.py:PATCH_CONSTRAINTS
+
+# ══════════════════════════════════════════════════════════════════
+# L4 — Deployment / Infrastructure
+# ══════════════════════════════════════════════════════════════════
+l4_deployment:
+  threats:
+    - id: L4-T001
+      title: "GitHub App Private Key Exfiltrated from Container Environment"
+      description: >
+        The GitHub App RS256 private key, if stored as an environment variable in
+        the container, can be read by any process in the container (including via
+        prompt injection → RCE → env read). This would give attackers write access
+        to all repos where ThreatGateAI is installed.
+      status: partially_mitigated
+      likelihood: medium
+      impact: critical
+      risk_level: critical
+      stride_category: InformationDisclosure
+      owasp_agentic_ref: [AGA-07]
+      cwe_ids: ["CWE-312"]
+      mitigations:
+        - id: M-L4-001
+          description: >
+            Private key loaded from file path (not env var) in production.
+            File path: /run/secrets/github_app_private_key.pem (Docker secrets mount).
+            V2: HashiCorp Vault integration via hvac sidecar.
+          type: preventive
+          status: partially_implemented
+        - id: M-L4-002
+          description: >
+            Container runs with --security-opt no-new-privileges and non-root UID 1000.
+            Read-only filesystem (except /tmp for Semgrep temp files).
+          type: compensating
+          status: planned
+
+    - id: L4-T002
+      title: "SSRF via LLM-Directed HTTP Requests During Analysis"
+      description: >
+        A prompt injection causes the LLM to instruct the agent to make HTTP requests
+        to internal network services (e.g., cloud metadata API at 169.254.169.254),
+        exfiltrating instance credentials or accessing internal services.
+      status: mitigated
+      likelihood: medium
+      impact: critical
+      risk_level: high
+      stride_category: ElevationOfPrivilege
+      cwe_ids: ["CWE-918"]
+      mitigations:
+        - id: M-L4-003
+          description: >
+            Worker network egress policy: outbound TCP only to api.github.com,
+            api.anthropic.com, PostgreSQL host, Redis host. All other outbound blocked.
+            LLM tool list has no HTTP tool — no mechanism for LLM to initiate network calls.
+          type: preventive
+          status: planned
+
+    - id: L4-T003
+      title: "Webhook Replay Attack — Stale Delivery GUID Retriggers Analysis"
+      description: >
+        An attacker who intercepts a webhook delivery replays it later, causing
+        ThreatGateAI to re-analyze an old PR with potentially different threat context.
+      status: mitigated
+      likelihood: low
+      impact: medium
+      risk_level: low
+      stride_category: Repudiation
+      mitigations:
+        - id: M-L4-004
+          description: >
+            X-GitHub-Delivery GUID stored in Redis on receipt (TTL=10min).
+            Duplicate GUIDs rejected with 200 (idempotent). Age check planned (V2).
+          type: preventive
+          status: implemented
+          implementation_ref: apps/api/middleware/signature_verify.py
+
+    - id: L4-T004
+      title: "Large PR Starves Worker Pool (Resource Exhaustion)"
+      description: >
+        A very large PR (500KB+ diff, 100+ files) monopolizes worker threads,
+        preventing timely analysis of other PRs.
+      status: mitigated
+      likelihood: medium
+      impact: medium
+      risk_level: medium
+      stride_category: DenialOfService
+      mitigations:
+        - id: M-L4-005
+          description: >
+            Diff size limit: 500KB enforced before Semgrep scan. Semgrep timeout: 30s.
+            LLM timeout: 60s. Per-installation rate limit: 50 req/min.
+          type: preventive
+          status: implemented
+
+# ══════════════════════════════════════════════════════════════════
+# L5 — Evaluation / Observability
+# ══════════════════════════════════════════════════════════════════
+l5_evaluation:
+  threats:
+    - id: L5-T001
+      title: "Log Injection via Malicious PR Content in Structured Logs"
+      description: >
+        A PR contains content that, when logged, injects fake log entries or
+        corrupts log parsers (e.g., newlines in structured log fields).
+      status: mitigated
+      likelihood: medium
+      impact: medium
+      risk_level: low
+      stride_category: Repudiation
+      cwe_ids: ["CWE-117"]
+      mitigations:
+        - id: M-L5-001
+          description: >
+            Structlog with JSON renderer (production): values automatically escaped.
+            Log policy: no PR content in logs — only SHAs, IDs, and counts.
+          type: preventive
+          status: implemented
+          implementation_ref: apps/api/middleware/audit_log.py
+
+    - id: L5-T002
+      title: "Trace Data Leaks Diff Content to Observability Vendor"
+      description: >
+        OpenTelemetry spans or distributed traces include diff content or code snippets
+        that get sent to external observability vendors, exposing proprietary code.
+      status: partially_mitigated
+      likelihood: medium
+      impact: high
+      risk_level: medium
+      stride_category: InformationDisclosure
+      mitigations:
+        - id: M-L5-002
+          description: >
+            Log policy: no code snippets in any structured log field. Trace attributes
+            limited to SHAs, IDs, counts, durations. Data Processing Agreement required
+            with observability vendors.
+          type: preventive
+          status: planned
+
+    - id: L5-T003
+      title: "Missing Observability on Tool Calls Blocks Incident Investigation"
+      description: >
+        If LangGraph tool calls are not logged with correlation IDs, a security incident
+        (e.g., unexpected tool call behavior) cannot be investigated post-hoc.
+      status: mitigated
+      likelihood: low
+      impact: high
+      risk_level: medium
+      stride_category: Repudiation
+      mitigations:
+        - id: M-L5-003
+          description: >
+            Every LangGraph tool call emits a structlog event with tool_name, correlation_id,
+            analysis_id, duration_ms, findings_count. All events written to audit_log table.
+          type: detective
+          status: implemented
+          implementation_ref: packages/core/agent/tools.py
+
+# ══════════════════════════════════════════════════════════════════
+# L6 — Security / Compliance
+# ══════════════════════════════════════════════════════════════════
+l6_security:
+  threats:
+    - id: L6-T001
+      title: "Webhook Secret Brute-Forced if Too Short"
+      description: >
+        If the webhook secret is short or predictable, an attacker can brute-force it
+        and forge webhook deliveries, injecting fake PR events.
+      status: mitigated
+      likelihood: low
+      impact: critical
+      risk_level: low
+      stride_category: Spoofing
+      cwe_ids: ["CWE-521"]
+      mitigations:
+        - id: M-L6-001
+          description: >
+            Webhook secret: 32-byte cryptographically random (256-bit). Generated with
+            secrets.token_hex(32). Rotated quarterly. Documented in .env.example.
+          type: preventive
+          status: implemented
+
+    - id: L6-T002
+      title: "/agent/run Endpoint Accessible Without Auth — Free LLM Abuse"
+      description: >
+        The interactive agent endpoint, if unauthenticated, allows anyone to use
+        ThreatGateAI's LLM resources for arbitrary tasks.
+      status: planned
+      likelihood: high
+      impact: high
+      risk_level: high
+      stride_category: ElevationOfPrivilege
+      mitigations:
+        - id: M-L6-002
+          description: >
+            /agent/run requires GitHub App JWT or OAuth session token (V2 implementation).
+            Rate-limited per authenticated user. Not exposed in MVP.
+          type: preventive
+          status: planned
+
+    - id: L6-T003
+      title: "Audit Log Tampered or Deleted by DB Attacker"
+      description: >
+        An attacker with database access deletes or modifies audit log records
+        to cover their tracks after exploiting ThreatGateAI.
+      status: mitigated
+      likelihood: low
+      impact: high
+      risk_level: medium
+      stride_category: Repudiation
+      mitigations:
+        - id: M-L6-003
+          description: >
+            REVOKE UPDATE, DELETE ON audit_logs FROM threatgateai_app in migration.
+            App DB user has INSERT privilege only. Only DB superuser can modify audit logs.
+          type: preventive
+          status: implemented
+          implementation_ref: alembic/versions/0001_initial_schema.py
+
+    - id: L6-T004
+      title: "Code Retained Beyond 30 Days — GDPR Violation"
+      description: >
+        Code snippets stored in findings table retained indefinitely violate GDPR
+        Article 5(1)(e) (storage limitation) for EU-based users.
+      status: partially_mitigated
+      likelihood: medium
+      impact: medium
+      risk_level: medium
+      stride_category: InformationDisclosure
+      mitigations:
+        - id: M-L6-004
+          description: >
+            Scheduled cleanup job: NULL-ify code_snippet and diff_hunk fields after 30 days.
+            Redis diff TTL=1h enforced at set time.
+          type: corrective
+          status: planned
+
+# ══════════════════════════════════════════════════════════════════
+# L7 — Agent Ecosystem
+# ══════════════════════════════════════════════════════════════════
+l7_agent_ecosystem:
+  threats:
+    - id: L7-T001
+      title: "Semgrep PyPI Supply Chain Compromise"
+      description: >
+        A compromised semgrep PyPI package returns malicious JSON output that
+        manipulates ThreatGateAI's findings (Chain C: supply chain → agent compromise).
+        Since Semgrep has elevated trust in the analysis pipeline, this is high-impact.
+      status: mitigated
+      likelihood: low
+      impact: critical
+      risk_level: critical
+      stride_category: Tampering
+      owasp_agentic_ref: [AGA-07]
+      cwe_ids: ["CWE-1395"]
+      mitigations:
+        - id: M-L7-001
+          description: >
+            Semgrep pinned to exact version (semgrep==1.100.0) in pyproject.toml.
+            uv.lock hash-pins all transitive dependencies. Semgrep binary SHA256 verified
+            at worker startup before any scan runs.
+          type: preventive
+          status: partially_implemented
+          implementation_ref: packages/core/detection/semgrep_runner.py:verify_semgrep_binary
+        - id: M-L7-002
+          description: >
+            Semgrep JSON output validated field-by-field (not eval'd or pickle'd).
+            Anomaly detection: if Semgrep suddenly returns 0 findings on a known-vulnerable
+            codebase, emit alert.
+          type: detective
+          status: implemented
+
+    - id: L7-T002
+      title: "LLM Provider Returns Malicious Patch Code"
+      description: >
+        Anthropic API (or a compromised endpoint) returns patch code that appears
+        to fix a vulnerability but actually introduces a backdoor or exfiltration mechanism.
+      status: mitigated
+      likelihood: low
+      impact: critical
+      risk_level: high
+      stride_category: Tampering
+      owasp_agentic_ref: [AGA-07]
+      mitigations:
+        - id: M-L7-003
+          description: >
+            Dual-LLM validation: patch generated by LLM #1, validated by independent LLM #2.
+            Semgrep re-scan on patched content before branch creation.
+            NEVER auto-merge: human review always required. Prohibited paths list.
+          type: preventive
+          status: implemented
+          implementation_ref: packages/core/agent/patch_generator.py
+
+    - id: L7-T003
+      title: "GitHub App Token Used Post-Compromise to Write to Any Accessible Repo"
+      description: >
+        If the GitHub App installation token is exfiltrated (e.g., via prompt injection
+        → RCE → env read), an attacker can write to all repositories where ThreatGateAI
+        is installed.
+      status: mitigated
+      likelihood: low
+      impact: critical
+      risk_level: critical
+      stride_category: ElevationOfPrivilege
+      cwe_ids: ["CWE-522"]
+      mitigations:
+        - id: M-L7-004
+          description: >
+            Installation tokens cached in Redis (not env var). TTL=55min (auto-expire).
+            Token never logged. Container no-new-privileges prevents privilege escalation.
+            Network egress policy limits outbound destinations.
+          type: preventive
+          status: partially_implemented
+
+    - id: L7-T004
+      title: "Rate Limit Exhaustion on GitHub API / LLM API — DoS"
+      description: >
+        An attacker opens many PRs simultaneously, exhausting GitHub API rate limits
+        (5000 req/hr for App tokens) or LLM API credits.
+      status: mitigated
+      likelihood: medium
+      impact: high
+      risk_level: medium
+      stride_category: DenialOfService
+      mitigations:
+        - id: M-L7-005
+          description: >
+            Per-installation rate limit: 50 req/min enforced in webhook handler.
+            Exponential backoff on GitHub API 429 responses.
+            LLM circuit breaker: 5 failures → open circuit, Semgrep-only fallback.
+          type: preventive
+          status: partially_implemented
+          implementation_ref: apps/api/routers/webhooks.py
+
+    - id: L7-T005
+      title: "Patch PR Contains Hidden Malicious Code Beyond Stated Fix"
+      description: >
+        The LLM generates a patch that appears correct but includes hidden malicious
+        functionality beyond the stated security fix (e.g., adding a backdoor in
+        a different function in the same file).
+      status: mitigated
+      likelihood: low
+      impact: critical
+      risk_level: high
+      stride_category: Tampering
+      mitigations:
+        - id: M-L7-006
+          description: >
+            Dual-LLM validation explicitly checks for changes beyond the stated fix scope.
+            Semgrep re-scan on entire patched file (not just the diff hunk).
+            Max 5 files per patch enforced. Human review mandatory.
+          type: preventive
+          status: implemented
+
+# ══════════════════════════════════════════════════════════════════
+# Cross-Layer Attack Chains
+# ══════════════════════════════════════════════════════════════════
+attack_chains:
+  - id: CHAIN-A
+    name: "Prompt Injection → Tool Call Injection → RCE → Key Exfiltration"
+    severity: critical
+    steps:
+      - layer: L1
+        description: "Attacker embeds injection payload in PR diff content"
+        threat_id: L1-T003
+      - layer: L3
+        description: "Agent attempts to call exec_shell (not in authorized tool list)"
+        threat_id: L3-T001
+      - layer: L4
+        description: "RCE in worker container if tool whitelist bypassed"
+        threat_id: L4-T001
+      - layer: L7
+        description: "GitHub App private key exfiltrated; attacker controls app for all installed repos"
+        threat_id: L7-T003
+    mitigations_summary: >
+      Tool whitelist (L3) prevents unauthorized tool calls even if prompt injection succeeds.
+      No-new-privileges container (L4). Key in secrets mount not env var (L4).
+      Network egress policy (L4). These form a defense-in-depth chain.
+
+  - id: CHAIN-B
+    name: "LLM False Negative → Merge Bypass → Production Vulnerability"
+    severity: high
+    steps:
+      - layer: L1
+        description: "LLM hallucinates — misses Critical vulnerability in PR"
+        threat_id: L1-T001
+      - layer: L5
+        description: "No alert on LLM confidence drift or Semgrep vs LLM discrepancy"
+        threat_id: L5-T003
+      - layer: L6
+        description: "Check run passes; vulnerable code merges to main"
+        threat_id: L6-T002
+    mitigations_summary: >
+      Deterministic Semgrep layer independent of LLM — Critical/High from Semgrep
+      alone triggers failure. Discrepancy detection: Semgrep finds Critical but LLM
+      finds zero → REVIEWER_ANOMALY → neutral (not success).
+
+  - id: CHAIN-C
+    name: "Supply Chain → Poisoned Semgrep → Corrupted Threat Model"
+    severity: critical
+    steps:
+      - layer: L7
+        description: "Semgrep PyPI package compromised; malicious JSON output returned"
+        threat_id: L7-T001
+      - layer: L2
+        description: "Poisoned JSON ingested into finding records and threat model snapshot"
+        threat_id: L2-T001
+      - layer: L3
+        description: "Agent trusts poisoned snapshot; future PRs analyzed against corrupted baseline"
+        threat_id: L3-T004
+    mitigations_summary: >
+      Semgrep hash-pinned (uv.lock). Binary SHA256 verified at startup.
+      JSON output validated field-by-field (no eval/pickle).
+      Anomaly detection on sudden finding count changes.

@@ -1,0 +1,42 @@
+# ThreatGateAI Worker Dockerfile
+# Includes Semgrep for static analysis
+# Security: binary hash verified at runtime startup
+
+FROM python:3.12-slim AS builder
+
+WORKDIR /build
+
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+
+COPY pyproject.toml uv.lock* ./
+COPY apps/worker/pyproject.toml ./apps/worker/
+COPY packages/core/pyproject.toml ./packages/core/
+
+RUN uv sync --frozen --no-dev --python 3.12
+
+# ── Runtime ──────────────────────────────────────────────────────
+FROM python:3.12-slim AS runtime
+
+# Install system deps for Semgrep
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN groupadd -r -g 1000 threatgateai && \
+    useradd -r -u 1000 -g threatgateai -m -s /bin/false threatgateai
+
+# Create writable temp dir for Semgrep
+RUN mkdir -p /tmp/semgrep && chown 1000:1000 /tmp/semgrep
+
+WORKDIR /app
+
+COPY --from=builder /build/.venv /app/.venv
+ENV PATH="/app/.venv/bin:$PATH"
+
+COPY apps/ ./apps/
+COPY packages/ ./packages/
+
+USER 1000:1000
+
+# Startup: worker performs Semgrep binary hash verification before processing jobs
+CMD ["python", "-m", "arq", "apps.worker.worker.WorkerSettings"]

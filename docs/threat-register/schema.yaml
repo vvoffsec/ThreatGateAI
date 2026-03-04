@@ -1,0 +1,141 @@
+# ThreatGateAI Threat Register Schema
+# Used for: docs/threat-register/register.yaml
+# Validated by: packages/core/threat_model/register.py
+
+schema_version: "1.0"
+description: >
+  Schema for the ThreatGateAI versioned threat register.
+  Each threat entry documents a discrete threat to ThreatGateAI or systems it analyzes.
+
+threat_entry_schema:
+  id:
+    type: string
+    format: "{LAYER}-T{seq:03d}"
+    examples: [L3-T001, L1-T005, CHAIN-A]
+    required: true
+
+  title:
+    type: string
+    max_length: 200
+    required: true
+
+  description:
+    type: string
+    required: true
+
+  status:
+    type: enum
+    values: [open, mitigated, partially_mitigated, accepted, transferred, obsolete, planned]
+    required: true
+
+  maestro_layer:
+    type: enum
+    values: [L1-FoundationModel, L2-DataOperations, L3-AgentFramework,
+             L4-Deployment, L5-Evaluation, L6-Security, L7-AgentEcosystem]
+    required: true
+
+  stride_category:
+    type: enum
+    values: [Spoofing, Tampering, Repudiation, InformationDisclosure,
+             DenialOfService, ElevationOfPrivilege]
+    required: true
+
+  owasp_agentic_ref:
+    type: array
+    items:
+      type: enum
+      values: [AGA-01, AGA-02, AGA-03, AGA-04, AGA-05,
+               AGA-06, AGA-07, AGA-08, AGA-09, AGA-10]
+    required: false
+
+  cwe_ids:
+    type: array
+    items:
+      type: string
+      pattern: "CWE-\\d+"
+    required: false
+
+  likelihood:
+    type: enum
+    values: [critical, high, medium, low]
+    required: true
+
+  impact:
+    type: enum
+    values: [critical, high, medium, low]
+    required: true
+
+  risk_level:
+    type: enum
+    values: [critical, high, medium, low]
+    required: true
+    description: Derived from likelihood × impact matrix
+
+  affected_components:
+    type: array
+    items:
+      type: string
+      description: Relative file path or component name
+    required: false
+
+  trust_boundary:
+    type: enum
+    values: [TB-1, TB-2, TB-3, TB-4, TB-5, TB-6]
+    required: false
+
+  attack_vector_description:
+    type: string
+    description: Step-by-step attack narrative
+    required: false
+
+  mitigations:
+    type: array
+    required: true
+    items:
+      mitigation_id:
+        type: string
+        format: "M-{LAYER}-{seq:03d}"
+      description:
+        type: string
+      type:
+        type: enum
+        values: [preventive, detective, corrective, compensating]
+      status:
+        type: enum
+        values: [planned, in_progress, implemented, verified]
+      implementation_ref:
+        type: string
+        description: File path:line_range or PR number
+      verification_method:
+        type: string
+
+  pr_introduced:
+    type: [string, null]
+    description: PR that introduced this threat
+
+  pr_resolved:
+    type: [string, null]
+    description: PR that fully resolved this threat
+
+  related_threats:
+    type: array
+    items:
+      type: string
+      format: "{LAYER}-T{seq:03d}"
+
+  reviewer:
+    type: string
+    default: ThreatGateAI
+
+# OWASP Agentic AI Top 10 Reference
+owasp_agentic_ai_top10:
+  AGA-01: "Goal Hijacking / Prompt Injection"
+  AGA-02: "Memory Poisoning"
+  AGA-03: "Excessive Agency / Unauthorized Code Execution"
+  AGA-04: "Context Manipulation"
+  AGA-05: "Inadequate Human Oversight"
+  AGA-06: "Tool Misuse Exploitation"
+  AGA-07: "Supply Chain Vulnerabilities"
+  AGA-08: "Vector and Embedding Weaknesses"
+  AGA-09: "Overreliance / Unbounded Autonomy"
+  AGA-10: "Data Privacy Violations"
