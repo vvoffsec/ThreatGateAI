@@ -2,8 +2,6 @@
 
 **Agentic AI PR Security Reviewer** — the only open-source GitHub App that applies MAESTRO's 7-layer agentic AI threat model and the OWASP Agentic AI Top 10 as first-class review criteria.
 
-[![CI](https://github.com/your-org/threatgateai/actions/workflows/ci.yml/badge.svg)](https://github.com/your-org/threatgateai/actions/workflows/ci.yml)
-[![ThreatGateAI Self-Check](https://github.com/your-org/threatgateai/actions/workflows/threatgate_selfcheck.yml/badge.svg)](https://github.com/your-org/threatgateai/actions/workflows/threatgate_selfcheck.yml)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](https://python.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
