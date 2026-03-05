@@ -15,22 +15,22 @@ from dataclasses import dataclass
 from typing import Any
 
 import structlog
-
 from packages.core.agent.graph import PatchState, build_patch_generator_graph
 
 logger = structlog.get_logger(__name__)
 
 # Hard-coded safety constraints — cannot be overridden by config or LLM
-PATCH_CONSTRAINTS = {
+PATCH_CONSTRAINTS: dict[str, Any] = {
     "max_files_modified": 5,
-    "require_human_review": True,   # NEVER auto-merge
+    "require_human_review": True,  # NEVER auto-merge
     "prohibited_paths": [
         ".github/",
         "alembic/",
         ".env",
     ],
     "prohibited_patterns": [
-        "*.yml", "*.yaml",
+        "*.yml",
+        "*.yaml",
         "pyproject.toml",
         "requirements*.txt",
         "Dockerfile*",
@@ -74,6 +74,7 @@ async def generate_security_patch(
     NEVER auto-merges. Human review is always required.
     """
     import time
+
     start_time = time.monotonic()
     finding_id = str(finding.get("id", "unknown"))
 
@@ -189,6 +190,7 @@ def _is_patchable_path(file_path: str) -> bool:
 
 def _elapsed_ms(start_time: float) -> int:
     import time
+
     return int((time.monotonic() - start_time) * 1000)
 
 
@@ -201,10 +203,10 @@ def build_patch_pr_body(
     return f"""## Auto-generated Security Patch [ThreatGateAI]
 
 **Original PR:** #{original_pr_number}
-**Finding:** {finding.get('id', 'unknown')} — {finding.get('title', 'Unknown')}
-**Severity:** {finding.get('severity', '?').upper()}
-**CWE:** {finding.get('cwe_id', 'N/A')}
-**Confidence:** {finding.get('confidence', 0):.0%}
+**Finding:** {finding.get("id", "unknown")} — {finding.get("title", "Unknown")}
+**Severity:** {finding.get("severity", "?").upper()}
+**CWE:** {finding.get("cwe_id", "N/A")}
+**Confidence:** {finding.get("confidence", 0):.0%}
 
 ### Change Summary
 {explanation}

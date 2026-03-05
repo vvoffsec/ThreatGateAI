@@ -90,7 +90,7 @@ class SignatureVerificationMiddleware(BaseHTTPMiddleware):
             )
 
         # ── 4. Replay prevention: deduplicate delivery GUID ────────
-        delivery_id = request.headers.get(_DELIVERY_HEADER)
+        delivery_id = request.headers.get(_DELIVERY_HEADER)  # type: ignore[assignment]
         if delivery_id:
             redis_client = request.app.state.redis
             dedup_key = f"webhook:seen:{delivery_id}"

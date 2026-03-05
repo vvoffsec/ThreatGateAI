@@ -24,6 +24,7 @@ logger = structlog.get_logger(__name__)
 
 # ── Tool Input Schemas (Pydantic validation before execution) ─────────────────
 
+
 class ReadFileInput(BaseModel):
     file_path: str = Field(description="Relative path to file within the repository")
     start_line: int = Field(default=1, ge=1, description="Start line (1-indexed)")
@@ -50,6 +51,7 @@ class SemgrepQueryInput(BaseModel):
 
 
 # ── Review-only tools (available to review nodes) ─────────────────────────────
+
 
 @tool("read_pr_diff")
 def read_pr_diff(file_path: str, context_lines: int = 5) -> dict[str, Any]:
@@ -105,6 +107,7 @@ def report_finding(
 
 # ── Patch generation tools (patch graph only — NOT available to review nodes) ──
 
+
 @tool("read_file_for_patch")
 def read_file_for_patch(file_path: str, start_line: int = 1, end_line: int = 200) -> dict[str, Any]:
     """Read file content for patch generation purposes.
@@ -151,10 +154,13 @@ def write_patch(
 
     for pattern in prohibited_patterns:
         import fnmatch
+
         if fnmatch.fnmatch(file_path, f"*{pattern}*") or fnmatch.fnmatch(
             Path(file_path).name, pattern
         ):
-            logger.warning("tool_write_patch_prohibited_pattern", file_path=file_path, pattern=pattern)
+            logger.warning(
+                "tool_write_patch_prohibited_pattern", file_path=file_path, pattern=pattern
+            )
             return {"error": f"Prohibited file pattern: {pattern}"}
 
     # Check patch size

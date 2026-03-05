@@ -99,11 +99,16 @@ def build_pr_comment(
         counts[sev] = counts.get(sev, 0) + 1
 
     # Gate decision
-    has_critical_high = counts.get("critical", 0) + counts.get("high", 0) > 0
     if conclusion == "failure":
-        gate_line = "### Merge Gate Decision: BLOCKED\n\n**Reason:** Critical/High findings must be resolved before merge."
+        gate_line = (
+            "### Merge Gate Decision: BLOCKED\n\n"
+            "**Reason:** Critical/High findings must be resolved before merge."
+        )
     elif conclusion == "neutral":
-        gate_line = "### Merge Gate Decision: HOLD FOR REVIEW\n\n**Reason:** Human review required (partial analysis or LLM unavailable)."
+        gate_line = (
+            "### Merge Gate Decision: HOLD FOR REVIEW\n\n"
+            "**Reason:** Human review required (partial analysis or LLM unavailable)."
+        )
     else:
         gate_line = "### Merge Gate Decision: PASSED\n\nNo blocking security issues found."
 
@@ -114,7 +119,9 @@ def build_pr_comment(
     threat_section = ""
     if threat_delta:
         rows = "\n".join(
-            f"| {d.get('maestro_layer', 'Unknown')} | {d.get('change_type', 'CHANGE')} | {d.get('description', '')} |"
+            f"| {d.get('maestro_layer', 'Unknown')} "
+            f"| {d.get('change_type', 'CHANGE')} "
+            f"| {d.get('description', '')} |"
             for d in threat_delta
         )
         threat_section = f"""
@@ -139,7 +146,7 @@ def build_pr_comment(
 
     return f"""## ThreatGateAI Security Review
 
-> Analyzed commit `{sha_short}` · {files_changed} files changed · Completed in {duration_seconds:.0f}s
+> Analyzed commit `{sha_short}` · {files_changed} files · Completed in {duration_seconds:.0f}s
 
 ---
 {gate_line}
@@ -186,7 +193,9 @@ def _render_findings(findings: list[dict[str, Any]], counts: dict[str, int]) -> 
             sections.append(_render_finding_card(f))
 
         if collapsed:
-            sections.append(f"<details><summary>View {len(collapsed)} more {sev} findings</summary>\n")
+            sections.append(
+                f"<details><summary>View {len(collapsed)} more {sev} findings</summary>\n"
+            )
             for f in collapsed:
                 sections.append(_render_finding_card(f))
             sections.append("</details>\n")

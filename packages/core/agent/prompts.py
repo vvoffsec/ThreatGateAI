@@ -102,9 +102,10 @@ Output format (JSON):
 
 AUTHORIZED TOOLS FOR THIS TASK (reinforced): read_file (read-only)"""
 
-# ── PR Summary ────────────────────────────────────────────────────────────────
+# ── PR Summary ─────────────────────────────────────────────────────────────
 
-PR_SUMMARY_USER_TEMPLATE = """Summarize this pull request from a security perspective in 3-5 sentences.
+PR_SUMMARY_USER_TEMPLATE = """\
+Summarize this pull request from a security perspective in 3-5 sentences.
 Focus on: what changes are being made, what new code surfaces are introduced,
 and what security-relevant patterns (LLM calls, subprocess, HTTP clients, auth changes)
 are present.

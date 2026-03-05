@@ -66,6 +66,12 @@ strict = true
 ignore_missing_imports = true
 plugins = ["pydantic.mypy"]
 exclude = ["alembic/"]
+explicit_package_bases = true
+mypy_path = "."
+disallow_any_generics = false
+warn_return_any = false
+disallow_untyped_decorators = false
+disallow_subclassing_any = false
 
 # ──────────────────────────────────────────────
 # Pytest

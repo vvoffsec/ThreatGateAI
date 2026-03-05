@@ -12,22 +12,27 @@ from __future__ import annotations
 import hashlib
 import uuid
 from datetime import datetime
+from typing import TYPE_CHECKING
 
+from packages.core.models.base import Base
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, func
 from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from packages.core.models.base import Base
+if TYPE_CHECKING:
+    from packages.core.models.pr_analysis import PRAnalysis
+    from packages.core.models.repo import Repo
 
 
 class Finding(Base):
     __tablename__ = "findings"
 
-    id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
-    )
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     analysis_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("pr_analyses.id", ondelete="CASCADE"), nullable=False, index=True
+        UUID(as_uuid=True),
+        ForeignKey("pr_analyses.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
     repo_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("repos.id"), nullable=False, index=True
@@ -71,12 +76,10 @@ class Finding(Base):
     # Integrity — SHA256(file_path + code_snippet + rule_id)
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
 
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
-    analysis: Mapped["PRAnalysis"] = relationship("PRAnalysis", back_populates="findings")  # noqa: F821
-    repo: Mapped["Repo"] = relationship("Repo", back_populates="findings")  # noqa: F821
+    analysis: Mapped[PRAnalysis] = relationship("PRAnalysis", back_populates="findings")
+    repo: Mapped[Repo] = relationship("Repo", back_populates="findings")
 
     @staticmethod
     def compute_content_hash(file_path: str, code_snippet: str, rule_id: str) -> str:

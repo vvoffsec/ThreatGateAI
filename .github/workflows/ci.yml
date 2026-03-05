@@ -33,7 +33,7 @@ jobs:
         run: uv python install ${{ env.PYTHON_VERSION }}
 
       - name: Install dependencies (frozen lockfile)
-        run: uv sync --frozen --all-extras
+        run: uv sync --frozen --all-extras --all-packages
 
       - name: Ruff lint
         run: uv run ruff check apps/ packages/ --output-format github
@@ -59,7 +59,7 @@ jobs:
           version: ${{ env.UV_VERSION }}
 
       - name: Install dependencies
-        run: uv sync --frozen --all-extras
+        run: uv sync --frozen --all-extras --all-packages
 
       - name: Bandit security scan
         run: |
@@ -144,7 +144,7 @@ jobs:
           version: ${{ env.UV_VERSION }}
 
       - name: Install dependencies
-        run: uv sync --frozen --all-extras
+        run: uv sync --frozen --all-extras --all-packages
 
       - name: Run Alembic migrations
         run: uv run alembic -c alembic/alembic.ini upgrade head

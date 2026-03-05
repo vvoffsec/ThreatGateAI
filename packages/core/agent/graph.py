@@ -18,18 +18,17 @@ from __future__ import annotations
 from typing import Annotated, Any, TypedDict
 
 import structlog
-from langchain_openai import ChatOpenAI
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
+from langchain_core.runnables import Runnable
+from langchain_openai import ChatOpenAI
 from langgraph.graph import END, StateGraph
 from langgraph.graph.message import add_messages
-
 from packages.core.agent.prompts import (
     PATCH_GENERATION_SYSTEM,
     PATCH_VALIDATION_SYSTEM,
     SECURITY_REVIEW_SYSTEM,
 )
 from packages.core.agent.tools import PATCH_TOOLS, REVIEW_TOOLS
-from packages.core.detection.severity import NormalizedFinding
 
 logger = structlog.get_logger(__name__)
 
@@ -37,6 +36,7 @@ _RECURSION_LIMIT = 25  # Prevents unbounded agent recursion (MAESTRO L3)
 
 
 # ── Security Review State ─────────────────────────────────────────────────────
+
 
 class ReviewState(TypedDict):
     """State for the security review graph."""
@@ -55,6 +55,7 @@ class ReviewState(TypedDict):
 
 # ── Patch Generator State ─────────────────────────────────────────────────────
 
+
 class PatchState(TypedDict):
     """State for the patch generation graph."""
 
@@ -72,7 +73,8 @@ class PatchState(TypedDict):
 
 # ── Security Review Graph ─────────────────────────────────────────────────────
 
-def _make_review_llm(model: str, ollama_base_url: str) -> ChatOpenAI:
+
+def _make_review_llm(model: str, ollama_base_url: str) -> Runnable:
     return ChatOpenAI(
         model=model,
         base_url=f"{ollama_base_url.rstrip('/')}/v1",
@@ -112,19 +114,23 @@ def build_security_review_graph(
             SystemMessage(content=SECURITY_REVIEW_SYSTEM),
             HumanMessage(
                 content=f"Summarize this PR from a security perspective in 3-5 sentences.\n\n"
-                        f"Files changed:\n{file_summary}\n\nDiff preview:\n```diff\n{diff_preview}\n```"
+                f"Files changed:\n{file_summary}\n\nDiff preview:\n```diff\n{diff_preview}\n```"
             ),
         ]
 
         try:
             response = await llm.ainvoke(messages)
-            summary = response.content if isinstance(response.content, str) else str(response.content)
+            summary = (
+                response.content if isinstance(response.content, str) else str(response.content)
+            )
         except Exception as exc:
             logger.warning("summarize_pr_error", error=str(exc))
-            summary = f"PR modifies {len(state.get('changed_files', []))} files. LLM summary unavailable."
+            summary = (
+                f"PR modifies {len(state.get('changed_files', []))} files. LLM summary unavailable."
+            )
 
         return {
-            "messages": messages + [AIMessage(content=summary)],
+            "messages": [*messages, AIMessage(content=summary)],
             "pr_summary": summary[:1000],
         }
 
@@ -135,9 +141,7 @@ def build_security_review_graph(
             correlation_id=state.get("correlation_id"),
         )
         from packages.core.detection.llm_analyzer import (
-            PRSecurityAnalysis,
             analyze_pr_with_llm,
-            convert_llm_findings,
         )
 
         analysis, timed_out = await analyze_pr_with_llm(
@@ -185,10 +189,11 @@ def build_security_review_graph(
     graph.add_edge("generate_findings", END)
 
     # Compile with recursion limit (MAESTRO L3 — unbounded recursion protection)
-    return graph.compile(recursion_limit=_RECURSION_LIMIT)
+    return graph.compile(recursion_limit=_RECURSION_LIMIT)  # type: ignore[call-arg]
 
 
 # ── Patch Generator Graph ─────────────────────────────────────────────────────
+
 
 def build_patch_generator_graph(
     model: str,
@@ -236,12 +241,13 @@ def build_patch_generator_graph(
             SystemMessage(content=PATCH_GENERATION_SYSTEM),
             HumanMessage(
                 content=f"Generate a minimal security fix for this finding:\n\n"
-                        f"**Finding:** {finding.get('title', 'Unknown')}\n"
-                        f"**File:** {finding.get('file_path', '?')}:{finding.get('start_line', 0)}\n"
-                        f"**Code:** ```\n{finding.get('code_snippet', '')[:500]}\n```\n"
-                        f"**Rationale:** {finding.get('rationale', '')}\n"
-                        f"**Suggested fix:** {finding.get('suggested_fix', '')}\n\n"
-                        f"**Original file content:**\n```\n{state.get('original_file_content', '')[:3000]}\n```"
+                f"**Finding:** {finding.get('title', 'Unknown')}\n"
+                f"**File:** {finding.get('file_path', '?')}:{finding.get('start_line', 0)}\n"
+                f"**Code:** ```\n{finding.get('code_snippet', '')[:500]}\n```\n"
+                f"**Rationale:** {finding.get('rationale', '')}\n"
+                f"**Suggested fix:** {finding.get('suggested_fix', '')}\n\n"
+                f"**Original file content:**\n```\n"
+                f"{state.get('original_file_content', '')[:3000]}\n```"
             ),
         ]
         try:
@@ -252,7 +258,7 @@ def build_patch_generator_graph(
             return {"error": f"Patch generation failed: {exc}", "patch_approved": False}
 
         return {
-            "messages": messages + [AIMessage(content=str(response.content))],
+            "messages": [*messages, AIMessage(content=str(response.content))],
             "proposed_patches": patches,
         }
 
@@ -273,18 +279,22 @@ def build_patch_generator_graph(
             SystemMessage(content=PATCH_VALIDATION_SYSTEM),
             HumanMessage(
                 content=f"Review this proposed security patch:\n\n"
-                        f"**Original finding:** {finding.get('title', '?')} — {finding.get('rationale', '')}\n\n"
-                        f"**Proposed patch:**\n```\n{str(patches[0].get('content', ''))[:3000]}\n```\n\n"
-                        f"Does this patch correctly fix the vulnerability without introducing new issues?\n"
-                        f"Respond with JSON: {{\"approved\": true/false, \"confidence\": 0.0-1.0, "
-                        f"\"issues_found\": [], \"notes\": \"\"}}"
+                f"**Original finding:** {finding.get('title', '?')} "
+                f"- {finding.get('rationale', '')}\n\n"
+                f"**Proposed patch:**\n```\n{str(patches[0].get('content', ''))[:3000]}\n```\n\n"
+                f"Does this patch correctly fix the vulnerability without introducing new issues?\n"
+                f'Respond with JSON: {{"approved": true/false, "confidence": 0.0-1.0, '
+                f'"issues_found": [], "notes": ""}}'
             ),
         ]
 
         try:
             import json
+
             response = await llm_validator.ainvoke(messages)
-            content = response.content if isinstance(response.content, str) else str(response.content)
+            content = (
+                response.content if isinstance(response.content, str) else str(response.content)
+            )
 
             # Parse validation result
             try:
@@ -292,7 +302,8 @@ def build_patch_generator_graph(
             except json.JSONDecodeError:
                 # Try to extract JSON from response
                 import re
-                match = re.search(r'\{.*\}', content, re.DOTALL)
+
+                match = re.search(r"\{.*\}", content, re.DOTALL)
                 result = json.loads(match.group()) if match else {"approved": False}
 
             approved = result.get("approved", False)
@@ -356,4 +367,4 @@ def build_patch_generator_graph(
     )
     graph.add_edge("semgrep_scan_patch", END)
 
-    return graph.compile(recursion_limit=_RECURSION_LIMIT)
+    return graph.compile(recursion_limit=_RECURSION_LIMIT)  # type: ignore[call-arg]

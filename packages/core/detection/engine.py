@@ -32,7 +32,6 @@ from pathlib import Path
 from typing import Any
 
 import structlog
-
 from packages.core.detection.llm_analyzer import (
     PRSecurityAnalysis,
     analyze_pr_with_llm,
@@ -281,13 +280,16 @@ def _build_annotation_message(f: NormalizedFinding) -> str:
 
 def _build_annotation_raw_details(f: NormalizedFinding) -> str:
     import json
-    return json.dumps({
-        "rule_id": f.rule_id,
-        "confidence": f.confidence,
-        "source_layers": f.source_layers,
-        "maestro_layer": f.maestro_layer,
-        "cwe": f.cwe_id,
-    })
+
+    return json.dumps(
+        {
+            "rule_id": f.rule_id,
+            "confidence": f.confidence,
+            "source_layers": f.source_layers,
+            "maestro_layer": f.maestro_layer,
+            "cwe": f.cwe_id,
+        }
+    )
 
 
 def _fallback_summary(changed_files: list[dict]) -> str:

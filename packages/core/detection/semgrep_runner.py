@@ -20,7 +20,6 @@ import tempfile
 from pathlib import Path
 
 import structlog
-
 from packages.core.detection.severity import RawFinding, map_semgrep_severity
 
 logger = structlog.get_logger(__name__)
@@ -153,8 +152,10 @@ async def _run_semgrep(
         "--json",
         "--no-git-ignore",
         "--quiet",
-        "--timeout", str(timeout_seconds),
-        "--max-memory", "512",  # MB
+        "--timeout",
+        str(timeout_seconds),
+        "--max-memory",
+        "512",  # MB
         *config_args,
         *target_files,
     ]
