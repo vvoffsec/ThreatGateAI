@@ -21,8 +21,9 @@ from typing import Literal
 import instructor
 import structlog
 from openai import AsyncOpenAI
-from packages.core.detection.severity import RawFinding
 from pydantic import BaseModel, Field, field_validator
+
+from packages.core.detection.severity import RawFinding
 
 logger = structlog.get_logger(__name__)
 

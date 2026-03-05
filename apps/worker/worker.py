@@ -17,10 +17,11 @@ import os
 from typing import Any, ClassVar
 
 import structlog
-from apps.worker.tasks.analyze_pr import analyze_pr
-from apps.worker.tasks.handle_comment import handle_qa_comment
 from arq.connections import RedisSettings
 from dotenv import load_dotenv
+
+from apps.worker.tasks.analyze_pr import analyze_pr
+from apps.worker.tasks.handle_comment import handle_qa_comment
 
 load_dotenv()
 
@@ -125,4 +126,4 @@ if __name__ == "__main__":
 
     from arq import run_worker
 
-    asyncio.run(run_worker(WorkerSettings))  # type: ignore[arg-type]
+    asyncio.run(run_worker(WorkerSettings))

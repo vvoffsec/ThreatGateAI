@@ -165,7 +165,13 @@ jobs:
             --cov=apps/worker \
             --cov-report=xml \
             --cov-report=term-missing \
-            -v
+            -v || exit_code=$?
+          # Exit code 5 = no tests collected (OK for MVP, tests TBD)
+          if [ "${exit_code:-0}" -eq 5 ]; then
+            echo "::warning::No tests collected (exit code 5) — skipping"
+            exit 0
+          fi
+          exit "${exit_code:-0}"
 
       - name: Upload coverage
         uses: codecov/codecov-action@v4

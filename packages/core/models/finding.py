@@ -14,10 +14,11 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from packages.core.models.base import Base
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, func
 from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from packages.core.models.base import Base
 
 if TYPE_CHECKING:
     from packages.core.models.pr_analysis import PRAnalysis

@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import structlog
+from fastapi import FastAPI
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+
 from apps.api.config import get_settings
 from apps.api.middleware.audit_log import AuditLogMiddleware
 from apps.api.middleware.signature_verify import SignatureVerificationMiddleware
 from apps.api.routers import health, webhooks
-from fastapi import FastAPI
-from fastapi.middleware.trustedhost import TrustedHostMiddleware
 
 # Configure structlog
 structlog.configure(

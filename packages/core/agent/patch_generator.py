@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import structlog
+
 from packages.core.agent.graph import PatchState, build_patch_generator_graph
 
 logger = structlog.get_logger(__name__)
@@ -177,11 +178,11 @@ def _is_patchable_path(file_path: str) -> bool:
     import fnmatch
     from pathlib import Path
 
-    for prefix in PATCH_CONSTRAINTS["prohibited_paths"]:  # type: ignore[attr-defined]
+    for prefix in PATCH_CONSTRAINTS["prohibited_paths"]:
         if file_path.startswith(prefix):
             return False
 
-    for pattern in PATCH_CONSTRAINTS["prohibited_patterns"]:  # type: ignore[attr-defined]
+    for pattern in PATCH_CONSTRAINTS["prohibited_patterns"]:
         if fnmatch.fnmatch(file_path, pattern) or fnmatch.fnmatch(Path(file_path).name, pattern):
             return False
 

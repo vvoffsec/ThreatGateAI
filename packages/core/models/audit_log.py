@@ -12,10 +12,11 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from packages.core.models.base import Base
 from sqlalchemy import BigInteger, DateTime, Integer, String, func
 from sqlalchemy.dialects.postgresql import INET, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
+
+from packages.core.models.base import Base
 
 
 class AuditLog(Base):

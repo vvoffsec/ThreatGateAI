@@ -18,6 +18,9 @@ import uuid
 from typing import Any
 
 import structlog
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
 from packages.core.detection.engine import (
     EngineResult,
     findings_to_annotations,
@@ -34,8 +37,6 @@ from packages.core.models.audit_log import AuditLog
 from packages.core.models.finding import Finding
 from packages.core.models.pr_analysis import PRAnalysis
 from packages.core.models.repo import Repo
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 logger = structlog.get_logger(__name__)
 

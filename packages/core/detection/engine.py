@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 import structlog
+
 from packages.core.detection.llm_analyzer import (
     PRSecurityAnalysis,
     analyze_pr_with_llm,

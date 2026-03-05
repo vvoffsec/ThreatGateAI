@@ -19,6 +19,7 @@ import tempfile
 from pathlib import Path
 
 import structlog
+
 from packages.core.detection.severity import RawFinding
 
 logger = structlog.get_logger(__name__)
