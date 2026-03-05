@@ -70,5 +70,9 @@ Thumbs.db
 /tmp/semgrep-*
 semgrep_tmp/
 
+# Plan files (never commit — may contain unreviewed implementation details)
+*_PLAN.md
+PLAN.md
+
 # Alembic (keep versions, ignore generated env)
 alembic/__pycache__/
