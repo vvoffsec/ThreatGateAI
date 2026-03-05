@@ -3,15 +3,14 @@
 **Agentic AI PR Security Reviewer** — the only open-source GitHub App that applies MAESTRO's 7-layer agentic AI threat model and the OWASP Agentic AI Top 10 as first-class review criteria.
 
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](https://python.org)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 ---
 
 ## What Is ThreatGateAI?
 
-ThreatGateAI is a GitHub-native agentic AI security reviewer that automatically analyzes every pull request using a **three-layer detection engine** — deterministic secret scanning, Semgrep static analysis with custom agentic-AI rules, and LLM contextual reasoning — then **gates merges on findings**, posts evidence-backed annotations directly on vulnerable lines, and answers developer questions via `@threatgateai` comments in the PR.
+ThreatGateAI is a GitHub-native agentic AI security reviewer that automatically analyzes every pull request using a **three-layer detection engine** — Grype secret scanning, Semgrep static analysis with custom agentic-AI rules, and LLM contextual reasoning — then **gates merges on vulnerability findings**, posts evidence-backed annotations directly on vulnerable lines, and answers developer questions via `@threatgateai` comments in the PR.
 
-Unlike generic code review bots, ThreatGateAI is purpose-built for the emerging class of **LLM-powered application vulnerabilities** that traditional SAST tools cannot detect:
+Unlike generic code review bots, ThreatGateAI is purpose-built for the emerging class of **Agentic AI/LLM-based application vulnerabilities** that traditional SAST tools cannot detect:
 - Prompt injection → RCE chains
 - Unbounded agent recursion (DoS)
 - Missing human-in-the-loop on destructive actions
@@ -104,7 +103,7 @@ Mitigated by: per-node tool whitelist (architectural, not prompt-based) + no-new
 - [uv](https://docs.astral.sh/uv/) package manager
 - Docker + Docker Compose
 - A GitHub App (permissions listed in the [GitHub App Configuration](#github-app-configuration) section below)
-- **LLM provider** — local dev defaults to Ollama (no API key needed); set `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` for production
+- **LLM provider** — Ollama (qwen2.5-coder:14b // FALLBACK: qwen2.5-coder:7b)
 
 ### Local Development
 
@@ -261,22 +260,6 @@ events:
   - issue_comment       # @threatgateai commands
 ```
 
----
-
-## Resume Bullets
-
-1. **Built ThreatGateAI, a production-grade GitHub App agentic AI security reviewer; integrated a three-layer detection engine (Semgrep + detect-secrets + LLM via LangGraph) that gates merges on Critical/High findings within 90 seconds of PR open, blocking 100% of demo Critical vulnerabilities across 10 curated test scenarios.**
-
-2. **Applied the MAESTRO 7-layer agentic AI threat model reflexively to ThreatGateAI itself, identifying 28 per-layer threats and 3 cross-layer attack chains (prompt injection → tool call injection → RCE, false negative → merge bypass, supply chain → agent compromise); implemented mitigations verified in load testing.**
-
-3. **Authored 7 custom Semgrep rules for agentic AI anti-patterns (LLM output → exec, unbounded recursion, missing human-in-the-loop, pickle deserialization, tool call injection, unpinned AI deps, hardcoded API keys); achieved < 3% false positive rate on a test corpus of Python LangChain/LangGraph codebases.**
-
-4. **Designed a LangGraph patch generation agent with dual-LLM validation, prohibited-path enforcement, and automatic Semgrep re-scan; generated syntactically correct, non-regressing fixes for 7 of 8 Critical/High finding classes in demo scenarios, delivering patch PRs in < 60 seconds.**
-
-5. **Implemented a structured threat register aligned to OWASP Agentic AI Top 10 and STRIDE across 6 trust boundaries; computed automated threat surface diffs on every PR using deterministic analysis, producing a continuously updated living threat model in the repo's `/threatmodel/` directory.**
-
----
-
 ## Stack
 
 | Layer | Technology |
@@ -292,13 +275,3 @@ events:
 | Package manager | uv (hash-pinned uv.lock) |
 | Container | Docker + Docker Compose |
 | CI | GitHub Actions |
-
----
-
-## License
-
-MIT — see [LICENSE](LICENSE)
-
----
-
-*ThreatGateAI is a portfolio project demonstrating production-grade security engineering for agentic AI systems.*
