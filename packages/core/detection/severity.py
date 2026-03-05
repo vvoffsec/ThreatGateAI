@@ -94,7 +94,7 @@ def normalize_and_deduplicate(raw_findings: list[RawFinding]) -> list[Normalized
         groups.setdefault(key, []).append(f)
 
     normalized: list[NormalizedFinding] = []
-    for (_fp, _sl, _rf), group in groups.items():
+    for (_, _, _), group in groups.items():
         merged = _merge_group(group)
         normalized.append(merged)
 

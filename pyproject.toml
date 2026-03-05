@@ -35,7 +35,8 @@ dev = [
     "pre-commit>=4.0.0",
     "types-PyYAML>=6.0.12",
     "types-redis>=4.6.0",
-    "bandit>=1.8.0",
+    "alembic>=1.14.0",
+    "bandit>=1.7.0",
     "detect-secrets>=1.5.0",
 ]
 
@@ -76,11 +77,11 @@ plugins = ["pydantic.mypy"]
 exclude = ["alembic/"]
 explicit_package_bases = true
 mypy_path = "."
-# Relax strict checks for FastAPI/LangChain/SQLAlchemy ecosystem
 disallow_any_generics = false
 warn_return_any = false
 disallow_untyped_decorators = false
 disallow_subclassing_any = false
+warn_unused_ignores = false
 
 # ──────────────────────────────────────────────
 # Pytest

@@ -482,10 +482,8 @@ def _build_check_summary(
             "\n\n> ⚠️ LLM analysis was unavailable. Results based on Semgrep + secrets scan only."
         )
 
-    return (
-        f"ThreatGateAI found **{total} security issue{'s' if total != 1 else ''}**"
-        f".\n\n{gate_text}\n\n{table}{partial}"
-    )
+    count_label = f"**{total} security issue{'s' if total != 1 else ''}**"
+    return f"ThreatGateAI found {count_label}.\n\n{gate_text}\n\n{table}{partial}"
 
 
 def _build_check_actions(conclusion: str) -> list[dict[str, str]]:

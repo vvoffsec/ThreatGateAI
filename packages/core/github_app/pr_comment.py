@@ -146,7 +146,7 @@ def build_pr_comment(
 
     return f"""## ThreatGateAI Security Review
 
-> Analyzed commit `{sha_short}` · {files_changed} files · {duration_seconds:.0f}s
+> Analyzed commit `{sha_short}` · {files_changed} files · Completed in {duration_seconds:.0f}s
 
 ---
 {gate_line}

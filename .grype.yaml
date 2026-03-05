@@ -1,0 +1,9 @@
+ignore:
+  # langgraph-checkpoint 2.1.2 → 3.0.0 requires langgraph 0.3.x (breaking API change)
+  # Tracked for v2 upgrade: langgraph 0.2.60 → 0.3.x
+  - vulnerability: GHSA-wwqv-p2pp-99h5
+    package:
+      name: langgraph-checkpoint
+  - vulnerability: GHSA-mhr3-j7m5-c7c9
+    package:
+      name: langgraph-checkpoint

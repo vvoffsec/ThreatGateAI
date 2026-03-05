@@ -23,9 +23,11 @@ from dotenv import load_dotenv
 from apps.worker.tasks.analyze_pr import analyze_pr
 from apps.worker.tasks.handle_comment import handle_qa_comment
 
+load_dotenv()
+
 logger = structlog.get_logger(__name__)
 
-load_dotenv()
+_redis_url = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
 
 
 async def startup(ctx: dict[str, Any]) -> None:
@@ -116,7 +118,7 @@ class WorkerSettings:
     # Queue name
     queue_name = "threatgateai:jobs"
 
-    redis_settings = RedisSettings.from_dsn(os.environ.get("REDIS_URL", "redis://localhost:6379/0"))
+    redis_settings = RedisSettings.from_dsn(_redis_url)
 
 
 if __name__ == "__main__":
@@ -124,4 +126,4 @@ if __name__ == "__main__":
 
     from arq import run_worker
 
-    asyncio.run(run_worker(WorkerSettings))
+    asyncio.run(run_worker(WorkerSettings))  # type: ignore[arg-type]

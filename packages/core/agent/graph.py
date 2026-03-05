@@ -281,7 +281,7 @@ def build_patch_generator_graph(
             HumanMessage(
                 content=f"Review this proposed security patch:\n\n"
                 f"**Original finding:** {finding.get('title', '?')} "
-                f"— {finding.get('rationale', '')}\n\n"
+                f"- {finding.get('rationale', '')}\n\n"
                 f"**Proposed patch:**\n```\n{str(patches[0].get('content', ''))[:3000]}\n```\n\n"
                 f"Does this patch correctly fix the vulnerability without introducing new issues?\n"
                 f'Respond with JSON: {{"approved": true/false, "confidence": 0.0-1.0, '

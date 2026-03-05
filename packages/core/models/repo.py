@@ -16,6 +16,10 @@ if TYPE_CHECKING:
     from packages.core.models.finding import Finding
     from packages.core.models.pr_analysis import PRAnalysis
 
+if TYPE_CHECKING:
+    from packages.core.models.finding import Finding
+    from packages.core.models.pr_analysis import PRAnalysis
+
 
 class Repo(Base):
     __tablename__ = "repos"
