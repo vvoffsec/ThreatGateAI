@@ -181,11 +181,12 @@ jobs:
           path: .
           format: spdx-json
           artifact-name: threatgateai-sbom.spdx.json
+          output-file: ${{ github.workspace }}/threatgateai-sbom.spdx.json
 
       - name: Scan SBOM with grype
         uses: anchore/scan-action@v3
         with:
-          sbom: threatgateai-sbom.spdx.json
+          sbom: ${{ github.workspace }}/threatgateai-sbom.spdx.json
           fail-build: true
           severity-cutoff: high  # CVSS >= 7.0 in direct deps blocks build
           output-format: table
