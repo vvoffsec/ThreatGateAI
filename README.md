@@ -50,8 +50,6 @@ PR Diff
 | No findings | Yes | `success` — merge allowed |
 | Any | No (timeout/error) | `neutral` — human review required |
 
-LLM unavailability **never silently passes** — it forces human review.
-
 ### Data Flow
 
 ```
