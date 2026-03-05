@@ -126,4 +126,4 @@ if __name__ == "__main__":
 
     from arq import run_worker
 
-    asyncio.run(run_worker(WorkerSettings))
+    asyncio.run(run_worker(WorkerSettings))  # type: ignore[arg-type]

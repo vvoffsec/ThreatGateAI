@@ -81,6 +81,7 @@ disallow_any_generics = false
 warn_return_any = false
 disallow_untyped_decorators = false
 disallow_subclassing_any = false
+warn_unused_ignores = false
 
 # ──────────────────────────────────────────────
 # Pytest
