@@ -167,7 +167,53 @@ git commit -m "Add my feature"
 git push -u origin feature/my-feature
 ```
 
-**IMPORTANT:** Always follow this workflow. Do not commit directly to `main`.
+**IMPORTANT:** Always follow this workflow. Never commit or push directly to `main` — `main` is a protected branch.
+
+### "Push to GitHub" — fully automated PR workflow
+
+**`main` is a protected branch. Never push directly to `main` under any circumstances — not even with `--force`, not even for trivial fixes.**
+
+When the user says **"push to GitHub"**, **"push it"**, **"ship it"**, **"merge it"**, or any similar phrase, this always means:
+
+> Create a new branch → commit → push the branch → open a PR → merge the PR into `main` via the GitHub API.
+
+Execute the full sequence automatically without asking for confirmation:
+
+```bash
+# 1. Always start from an up-to-date main
+git checkout main && git pull origin main
+
+# 2. Create a new branch (even if changes were made on main locally)
+git checkout -b <prefix>/<auto-derived-description>
+
+# 3. Stage and commit all changed files (never secrets)
+git add <specific changed files>
+git commit -m "<auto-derived imperative commit message>"
+
+# 4. Run validation (fix any failures before proceeding)
+uv run ruff check apps/ packages/
+uv run ruff format apps/ packages/
+uv run mypy packages/core apps/api apps/worker
+uv run pytest -v
+
+# 5. Push the branch
+git push -u origin <branch-name>
+
+# 6. Open and merge a PR via gh CLI
+gh pr create --title "<commit message>" --body "Auto-generated PR" --base main
+gh pr merge --merge --delete-branch
+```
+
+**Auto-naming rules:**
+- Derive the branch name and commit message from the work done in the session (e.g. `chore/update-claude-md`, `feature/qa-pipeline`)
+- Follow the same prefix + kebab-case conventions as manual branches
+- Commit message must be imperative, ≤ 72 chars, describing *what* changed
+
+**Protected branch rules (NEVER violate):**
+- Never run `git push origin main` or `git push --force origin main`
+- Never run `git push origin HEAD:main` or any equivalent
+- Always merge via PR (`gh pr merge`), never via local git merge + push
+- After the PR merges, report the PR URL and final commit SHA
 
 ## Validation after every code change
 
@@ -187,6 +233,29 @@ All four must pass before the change is considered complete. Fix any errors befo
 Every new detection rule must include `owasp_agentic`, `maestro_layer`, and `cwe_id` fields. Every new LangGraph tool must be explicitly added to either `REVIEW_TOOLS` or `PATCH_TOOLS` in `packages/core/agent/tools.py` — tools are not shared between graphs. The `NormalizedFinding.false_positive` flag gates the merge gate; never set it in automated code without human confirmation.
 
 When adding a new severity rule, update `apply_severity_rules` in `severity.py` and document the MAESTRO/OWASP rationale inline.
+
+## Planning workflow
+
+**Never execute a plan immediately.** When a task requires planning, always write the plan to a file first and wait for explicit user approval before implementing anything.
+
+### Plan file naming
+
+Use a descriptive prefix before `PLAN` to avoid collisions when multiple Claude agents are running:
+
+```
+<Topic>_PLAN.md
+```
+
+Examples: `Alembic_PLAN.md`, `Detection_PLAN.md`, `RateLimit_PLAN.md`
+
+Use `PLAN.md` only for single-agent sessions with no ambiguity.
+
+### Planning rules
+
+1. **Write the plan to a `*_PLAN.md` file** — do not output it only in chat
+2. **Stop after writing the plan** — do not begin implementation
+3. **Wait for the user to explicitly say to implement** (e.g. "go ahead", "implement the plan", "looks good")
+4. **Plan files are never committed** — `*_PLAN.md` is excluded from version control
 
 ## Secret safety
 
