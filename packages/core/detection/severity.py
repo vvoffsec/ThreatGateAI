@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 SeverityLevel = Literal["critical", "high", "medium", "low", "informational"]
-ConfidenceFloat = float  # 0.0 – 1.0
+ConfidenceFloat = float  # 0.0 - 1.0
 
 # Semgrep severity mapping
 _SEMGREP_SEVERITY_MAP: dict[str, SeverityLevel] = {
@@ -71,6 +71,7 @@ class NormalizedFinding:
     source_layers: list[str] = field(default_factory=list)
     rationale: str = ""
     suggested_fix: str = ""
+    false_positive: bool = False
 
 
 def map_semgrep_severity(semgrep_severity: str) -> SeverityLevel:
@@ -93,7 +94,7 @@ def normalize_and_deduplicate(raw_findings: list[RawFinding]) -> list[Normalized
         groups.setdefault(key, []).append(f)
 
     normalized: list[NormalizedFinding] = []
-    for (file_path, start_line, rule_family), group in groups.items():
+    for (_fp, _sl, _rf), group in groups.items():
         merged = _merge_group(group)
         normalized.append(merged)
 
@@ -196,13 +197,17 @@ def _merge_group(group: list[RawFinding]) -> NormalizedFinding:
         file_path=best.file_path,
         start_line=best.start_line,
         end_line=best.end_line,
-        code_snippet=best.code_snippet or next((f.code_snippet for f in group if f.code_snippet), ""),
+        code_snippet=best.code_snippet
+        or next((f.code_snippet for f in group if f.code_snippet), ""),
         diff_hunk=best.diff_hunk or next((f.diff_hunk for f in group if f.diff_hunk), ""),
         cwe_id=best.cwe_id or next((f.cwe_id for f in group if f.cwe_id), ""),
-        owasp_agentic=best.owasp_agentic or next((f.owasp_agentic for f in group if f.owasp_agentic), ""),
-        maestro_layer=best.maestro_layer or next((f.maestro_layer for f in group if f.maestro_layer), ""),
+        owasp_agentic=best.owasp_agentic
+        or next((f.owasp_agentic for f in group if f.owasp_agentic), ""),
+        maestro_layer=best.maestro_layer
+        or next((f.maestro_layer for f in group if f.maestro_layer), ""),
         detection_layer="merged" if len(source_layers) > 1 else source_layers[0],
         source_layers=source_layers,
         rationale=combined_rationale,
-        suggested_fix=best.suggested_fix or next((f.suggested_fix for f in group if f.suggested_fix), ""),
+        suggested_fix=best.suggested_fix
+        or next((f.suggested_fix for f in group if f.suggested_fix), ""),
     )

@@ -44,10 +44,13 @@ _INJECTION_PLACEHOLDER = "[POTENTIAL-INJECTION-FILTERED]"
 
 # ── Pydantic output schemas (Instructor enforces these strictly) ──────────────
 
+
 class LLMFinding(BaseModel):
     """A single security finding from LLM analysis."""
 
-    rule_id: str = Field(description="Unique identifier for this finding type, e.g. llm-prompt-injection-surface")
+    rule_id: str = Field(
+        description="Unique identifier for this finding type, e.g. llm-prompt-injection-surface"
+    )
     title: str = Field(max_length=200, description="Short, specific title")
     severity: Literal["critical", "high", "medium", "low", "informational"]
     confidence: float = Field(ge=0.0, le=1.0, description="Confidence in this finding (0.0-1.0)")
@@ -59,7 +62,9 @@ class LLMFinding(BaseModel):
     maestro_layer: str = Field(default="", description="MAESTRO layer, e.g. L3-AgentFramework")
     rationale: str = Field(description="Evidence-backed explanation of the risk")
     suggested_fix: str = Field(default="", description="Specific actionable fix")
-    code_snippet: str = Field(default="", max_length=500, description="Relevant code snippet (not full file)")
+    code_snippet: str = Field(
+        default="", max_length=500, description="Relevant code snippet (not full file)"
+    )
 
     @field_validator("severity")
     @classmethod
@@ -76,7 +81,7 @@ class PRSecurityAnalysis(BaseModel):
 
     pr_summary: str = Field(
         max_length=1000,
-        description="3-5 sentence summary of what this PR does from a security perspective"
+        description="3-5 sentence summary of what this PR does from a security perspective",
     )
     findings: list[LLMFinding] = Field(
         default_factory=list,
@@ -160,7 +165,9 @@ async def analyze_pr_with_llm(
     # Truncate diff to fit context window (leave room for output)
     max_diff_chars = 80_000
     if len(filtered_diff) > max_diff_chars:
-        filtered_diff = filtered_diff[:max_diff_chars] + "\n\n[DIFF TRUNCATED — remaining files not shown]"
+        filtered_diff = (
+            filtered_diff[:max_diff_chars] + "\n\n[DIFF TRUNCATED — remaining files not shown]"
+        )
         logger.warning("diff_truncated_for_llm", original_chars=len(diff_content))
 
     user_message = f"""Analyze this pull request for security vulnerabilities.
@@ -251,9 +258,7 @@ def check_for_discrepancy(
     Returns True if discrepancy detected (REVIEWER_ANOMALY).
     Mitigation for Chain B (false negative → merge bypass).
     """
-    semgrep_critical_high = [
-        f for f in semgrep_findings if f.severity in ("critical", "high")
-    ]
+    semgrep_critical_high = [f for f in semgrep_findings if f.severity in ("critical", "high")]
     if semgrep_critical_high and not llm_findings:
         logger.warning(
             "reviewer_anomaly_detected",
