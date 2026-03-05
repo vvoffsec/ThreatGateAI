@@ -32,19 +32,21 @@ jobs:
 
       - name: Run ThreatGateAI self-analysis
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           REPO_FULL_NAME: ${{ github.repository }}
+          OLLAMA_BASE_URL: ${{ secrets.OLLAMA_BASE_URL }}
+          LLM_PRIMARY_MODEL: ${{ secrets.LLM_PRIMARY_MODEL }}
         run: |
           # Run the detection engine directly (no GitHub App webhook needed for self-check)
-          python -c "
+          uv run python -c "
           import asyncio
           import subprocess
           import json
           import os
+          import sys
 
           # Get PR diff using git
           result = subprocess.run(
@@ -65,17 +67,15 @@ jobs:
           ]
 
           # Import and run engine
-          import sys
           sys.path.insert(0, '.')
           from packages.core.detection.engine import run_detection_engine
-          import asyncio
 
           async def run():
               result = await run_detection_engine(
                   diff_content=diff,
                   changed_files=changed_files,
-                  anthropic_api_key=os.environ.get('ANTHROPIC_API_KEY', ''),
-                  model='claude-sonnet-4-6',
+                  ollama_base_url=os.environ.get('OLLAMA_BASE_URL', 'http://localhost:11434'),
+                  model=os.environ.get('LLM_PRIMARY_MODEL', 'qwen2.5-coder:32b'),
               )
               print(json.dumps({
                   'conclusion': result.conclusion,

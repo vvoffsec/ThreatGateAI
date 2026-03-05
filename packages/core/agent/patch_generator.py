@@ -177,11 +177,11 @@ def _is_patchable_path(file_path: str) -> bool:
     import fnmatch
     from pathlib import Path
 
-    for prefix in PATCH_CONSTRAINTS["prohibited_paths"]:
+    for prefix in PATCH_CONSTRAINTS["prohibited_paths"]:  # type: ignore[attr-defined]
         if file_path.startswith(prefix):
             return False
 
-    for pattern in PATCH_CONSTRAINTS["prohibited_patterns"]:
+    for pattern in PATCH_CONSTRAINTS["prohibited_patterns"]:  # type: ignore[attr-defined]
         if fnmatch.fnmatch(file_path, pattern) or fnmatch.fnmatch(Path(file_path).name, pattern):
             return False
 

@@ -29,7 +29,7 @@ logger = structlog.get_logger(__name__)
 _redis_url = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
 
 
-async def startup(ctx: dict) -> None:
+async def startup(ctx: dict[str, Any]) -> None:
     """Worker startup: initialize shared resources."""
     # Local import to avoid circular deps
     import sys
@@ -88,7 +88,7 @@ async def startup(ctx: dict) -> None:
     logger.info("worker_ready")
 
 
-async def shutdown(ctx: dict) -> None:
+async def shutdown(ctx: dict[str, Any]) -> None:
     """Worker shutdown: clean up resources."""
     logger.info("worker_shutting_down")
     if "redis" in ctx:

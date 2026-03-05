@@ -1,6 +1,9 @@
 [tool.uv.workspace]
 members = ["apps/api", "apps/worker", "packages/core"]
 
+[tool.uv.sources]
+threatgateai-core = { workspace = true }
+
 [project]
 name = "threatgateai"
 version = "0.1.0"
@@ -9,6 +12,9 @@ readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "MIT" }
 authors = [{ name = "ThreatGateAI" }]
+dependencies = [
+    "threatgateai-core",
+]
 
 [project.urls]
 Repository = "https://github.com/your-org/threatgateai"
@@ -17,11 +23,12 @@ Issues = "https://github.com/your-org/threatgateai/issues"
 # ──────────────────────────────────────────────
 # Workspace-level shared dev dependencies
 # ──────────────────────────────────────────────
-[tool.uv]
-dev-dependencies = [
+[dependency-groups]
+dev = [
     "pytest>=8.3.0",
     "pytest-asyncio>=0.24.0",
     "pytest-httpx>=0.32.0",
+    "pytest-cov>=6.0.0",
     "httpx>=0.27.0",
     "ruff>=0.8.0",
     "mypy>=1.13.0",
@@ -55,7 +62,7 @@ ignore = ["S101"]        # allow assert in tests
 per-file-ignores = {"tests/*" = ["S"]}
 
 [tool.ruff.lint.isort]
-known-first-party = ["core", "api", "worker"]
+known-first-party = ["packages", "apps"]
 
 # ──────────────────────────────────────────────
 # Mypy type checking

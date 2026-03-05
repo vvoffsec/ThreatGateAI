@@ -29,15 +29,16 @@ from typing import Any
 
 import structlog
 from openai import AsyncOpenAI
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import selectinload
+
 from packages.core.detection.llm_analyzer import _filter_injection_patterns
 from packages.core.detection.secret_scanner import scan_diff_for_secrets
 from packages.core.github_app.client import GitHubAppClient
 from packages.core.models.audit_log import AuditLog
 from packages.core.models.pr_analysis import PRAnalysis
 from packages.core.models.repo import Repo
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-from sqlalchemy.orm import selectinload
 
 logger = structlog.get_logger(__name__)
 
