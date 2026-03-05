@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -11,13 +12,15 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from packages.core.models.base import Base
 
+if TYPE_CHECKING:
+    from packages.core.models.finding import Finding
+    from packages.core.models.repo import Repo
+
 
 class PRAnalysis(Base):
     __tablename__ = "pr_analyses"
 
-    id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
-    )
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     repo_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("repos.id"), nullable=False, index=True
     )
@@ -41,13 +44,11 @@ class PRAnalysis(Base):
     duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
 
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
-    repo: Mapped["Repo"] = relationship("Repo", back_populates="analyses")  # noqa: F821
-    findings: Mapped[list["Finding"]] = relationship(  # noqa: F821
+    repo: Mapped[Repo] = relationship("Repo", back_populates="analyses")
+    findings: Mapped[list[Finding]] = relationship(
         "Finding", back_populates="analysis", cascade="all, delete-orphan"
     )
 

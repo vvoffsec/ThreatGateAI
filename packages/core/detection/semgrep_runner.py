@@ -153,8 +153,10 @@ async def _run_semgrep(
         "--json",
         "--no-git-ignore",
         "--quiet",
-        "--timeout", str(timeout_seconds),
-        "--max-memory", "512",  # MB
+        "--timeout",
+        str(timeout_seconds),
+        "--max-memory",
+        "512",  # MB
         *config_args,
         *target_files,
     ]

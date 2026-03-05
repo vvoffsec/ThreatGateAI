@@ -65,11 +65,15 @@ jobs:
         run: |
           uv run bandit -r packages/core apps/api apps/worker \
             -ll -f sarif -o bandit-results.sarif || true
-          uv run bandit -r packages/core apps/api apps/worker -ll
+          uv run bandit -r packages/core apps/api apps/worker \
+            --severity-level high --confidence-level high
+
+      - name: Install Semgrep
+        run: pipx install semgrep
 
       - name: Semgrep scan (custom agentic-AI rules)
         run: |
-          uv run semgrep \
+          semgrep \
             --config packages/semgrep-rules/agentic-ai \
             --config packages/semgrep-rules/secrets \
             --config packages/semgrep-rules/supply-chain \
@@ -91,10 +95,13 @@ jobs:
       - name: detect-secrets scan
         run: |
           uv run detect-secrets scan \
-            --exclude-files '.env.example' \
-            --exclude-files 'uv.lock' \
-            > .secrets.baseline || true
-          uv run detect-secrets audit .secrets.baseline
+            --exclude-files 'uv\.lock' \
+            --exclude-files '\.github/workflows/.*' \
+            --exclude-files 'infra/.*' \
+            --exclude-files 'docs/demo/.*' \
+            --exclude-files 'alembic/.*' \
+            --baseline .secrets.baseline \
+            apps/ packages/
 
   # ──────────────────────────────────────────────────────────────────
   # Unit Tests

@@ -13,18 +13,29 @@ Worker settings:
 
 from __future__ import annotations
 
+import os
+from typing import Any, ClassVar
+
 import structlog
+from arq.connections import RedisSettings
+from dotenv import load_dotenv
+
+from apps.worker.tasks.analyze_pr import analyze_pr
+from apps.worker.tasks.handle_comment import handle_qa_comment
 
 logger = structlog.get_logger(__name__)
 
+load_dotenv()
 
-async def startup(ctx: dict) -> None:
+
+async def startup(ctx: dict[str, Any]) -> None:
     """Worker startup: initialize shared resources."""
+    # Local import to avoid circular deps
+    import sys
+
     import redis.asyncio as aioredis
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-    # Local import to avoid circular deps
-    import sys
     sys.path.insert(0, ".")
 
     from apps.api.config import get_settings
@@ -45,11 +56,12 @@ async def startup(ctx: dict) -> None:
 
     # ── Semgrep binary verification (supply chain protection) ─────
     if not verify_semgrep_binary():
-        import os
         # If hash is configured and doesn't match — halt the worker
         if os.environ.get("SEMGREP_BINARY_SHA256"):
             logger.critical("worker_halted_semgrep_hash_mismatch")
-            raise RuntimeError("Semgrep binary hash verification failed — worker halted (supply chain protection)")
+            raise RuntimeError(
+                "Semgrep binary hash verification failed — worker halted (supply chain protection)"
+            )
         logger.warning("semgrep_binary_not_verified_running_anyway")
 
     # ── Redis ─────────────────────────────────────────────────────
@@ -75,7 +87,7 @@ async def startup(ctx: dict) -> None:
     logger.info("worker_ready")
 
 
-async def shutdown(ctx: dict) -> None:
+async def shutdown(ctx: dict[str, Any]) -> None:
     """Worker shutdown: clean up resources."""
     logger.info("worker_shutting_down")
     if "redis" in ctx:
@@ -87,10 +99,7 @@ async def shutdown(ctx: dict) -> None:
 class WorkerSettings:
     """ARQ worker configuration class."""
 
-    from apps.worker.tasks.analyze_pr import analyze_pr
-    from apps.worker.tasks.handle_comment import handle_qa_comment
-
-    functions = [analyze_pr, handle_qa_comment]
+    functions: ClassVar[list[Any]] = [analyze_pr, handle_qa_comment]
 
     on_startup = startup
     on_shutdown = shutdown
@@ -107,17 +116,12 @@ class WorkerSettings:
     # Queue name
     queue_name = "threatgateai:jobs"
 
-    import os
-    from arq.connections import RedisSettings
-    from dotenv import load_dotenv
-    load_dotenv()
-    redis_settings = RedisSettings.from_dsn(
-        os.environ.get("REDIS_URL", "redis://localhost:6379/0")
-    )
+    redis_settings = RedisSettings.from_dsn(os.environ.get("REDIS_URL", "redis://localhost:6379/0"))
 
 
 if __name__ == "__main__":
     import asyncio
+
     from arq import run_worker
 
     asyncio.run(run_worker(WorkerSettings))

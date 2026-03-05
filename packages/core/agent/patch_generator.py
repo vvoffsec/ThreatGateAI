@@ -23,14 +23,15 @@ logger = structlog.get_logger(__name__)
 # Hard-coded safety constraints — cannot be overridden by config or LLM
 PATCH_CONSTRAINTS = {
     "max_files_modified": 5,
-    "require_human_review": True,   # NEVER auto-merge
+    "require_human_review": True,  # NEVER auto-merge
     "prohibited_paths": [
         ".github/",
         "alembic/",
         ".env",
     ],
     "prohibited_patterns": [
-        "*.yml", "*.yaml",
+        "*.yml",
+        "*.yaml",
         "pyproject.toml",
         "requirements*.txt",
         "Dockerfile*",
@@ -74,6 +75,7 @@ async def generate_security_patch(
     NEVER auto-merges. Human review is always required.
     """
     import time
+
     start_time = time.monotonic()
     finding_id = str(finding.get("id", "unknown"))
 
@@ -176,11 +178,11 @@ def _is_patchable_path(file_path: str) -> bool:
     import fnmatch
     from pathlib import Path
 
-    for prefix in PATCH_CONSTRAINTS["prohibited_paths"]:
+    for prefix in PATCH_CONSTRAINTS["prohibited_paths"]:  # type: ignore[attr-defined]
         if file_path.startswith(prefix):
             return False
 
-    for pattern in PATCH_CONSTRAINTS["prohibited_patterns"]:
+    for pattern in PATCH_CONSTRAINTS["prohibited_patterns"]:  # type: ignore[attr-defined]
         if fnmatch.fnmatch(file_path, pattern) or fnmatch.fnmatch(Path(file_path).name, pattern):
             return False
 
@@ -189,6 +191,7 @@ def _is_patchable_path(file_path: str) -> bool:
 
 def _elapsed_ms(start_time: float) -> int:
     import time
+
     return int((time.monotonic() - start_time) * 1000)
 
 
@@ -201,10 +204,10 @@ def build_patch_pr_body(
     return f"""## Auto-generated Security Patch [ThreatGateAI]
 
 **Original PR:** #{original_pr_number}
-**Finding:** {finding.get('id', 'unknown')} — {finding.get('title', 'Unknown')}
-**Severity:** {finding.get('severity', '?').upper()}
-**CWE:** {finding.get('cwe_id', 'N/A')}
-**Confidence:** {finding.get('confidence', 0):.0%}
+**Finding:** {finding.get("id", "unknown")} — {finding.get("title", "Unknown")}
+**Severity:** {finding.get("severity", "?").upper()}
+**CWE:** {finding.get("cwe_id", "N/A")}
+**Confidence:** {finding.get("confidence", 0):.0%}
 
 ### Change Summary
 {explanation}

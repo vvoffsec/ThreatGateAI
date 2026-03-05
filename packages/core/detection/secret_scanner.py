@@ -26,14 +26,21 @@ logger = structlog.get_logger(__name__)
 
 # Patterns to catch secrets not in detect-secrets baseline
 _EXTRA_PATTERNS = [
-    (re.compile(r'sk-ant-api\d{2}-[A-Za-z0-9_-]{86}'), "anthropic_api_key", "Anthropic API key"),
-    (re.compile(r'sk-[A-Za-z0-9]{48}'), "openai_api_key", "OpenAI API key"),
-    (re.compile(r'ghp_[A-Za-z0-9]{36}'), "github_pat", "GitHub Personal Access Token"),
-    (re.compile(r'github_pat_[A-Za-z0-9_]{82}'), "github_fine_grained_pat", "GitHub Fine-Grained PAT"),
-    (re.compile(r'ghs_[A-Za-z0-9]{36}'), "github_app_token", "GitHub App Installation Token"),
-    (re.compile(r'AKIA[0-9A-Z]{16}'), "aws_access_key", "AWS Access Key ID"),
-    (re.compile(r'(?i)(password|passwd|pwd|secret|api[_-]?key)\s*[=:]\s*["\']([^"\']{8,})["\']'),
-     "hardcoded_credential", "Hardcoded credential"),
+    (re.compile(r"sk-ant-api\d{2}-[A-Za-z0-9_-]{86}"), "anthropic_api_key", "Anthropic API key"),
+    (re.compile(r"sk-[A-Za-z0-9]{48}"), "openai_api_key", "OpenAI API key"),
+    (re.compile(r"ghp_[A-Za-z0-9]{36}"), "github_pat", "GitHub Personal Access Token"),
+    (
+        re.compile(r"github_pat_[A-Za-z0-9_]{82}"),
+        "github_fine_grained_pat",
+        "GitHub Fine-Grained PAT",
+    ),
+    (re.compile(r"ghs_[A-Za-z0-9]{36}"), "github_app_token", "GitHub App Installation Token"),
+    (re.compile(r"AKIA[0-9A-Z]{16}"), "aws_access_key", "AWS Access Key ID"),
+    (
+        re.compile(r'(?i)(password|passwd|pwd|secret|api[_-]?key)\s*[=:]\s*["\']([^"\']{8,})["\']'),
+        "hardcoded_credential",
+        "Hardcoded credential",
+    ),
 ]
 
 _REDACTION_PLACEHOLDER = "[REDACTED-BY-THREATGATEAI]"
@@ -77,7 +84,10 @@ def scan_diff_for_secrets(
                         owasp_agentic="AGA-07",
                         detection_layer="deterministic",
                         rationale=f"{description} found in diff. Rotating immediately is required.",
-                        suggested_fix="Remove the credential from source code. Use environment variables or a secrets manager.",
+                        suggested_fix=(
+                            "Remove the credential from source code. "
+                            "Use environment variables or a secrets manager."
+                        ),
                     )
                 )
                 # Redact in the copy we'll send to LLM
@@ -121,7 +131,7 @@ def _run_detect_secrets(diff_content: str, file_path: str) -> list[RawFinding]:
 
     try:
         result = subprocess.run(  # noqa: S603
-            ["detect-secrets", "scan", tmp_path, "--json"],
+            ["detect-secrets", "scan", tmp_path, "--json"],  # noqa: S607
             capture_output=True,
             text=True,
             timeout=10,
@@ -133,6 +143,7 @@ def _run_detect_secrets(diff_content: str, file_path: str) -> list[RawFinding]:
             return findings
 
         import json
+
         data = json.loads(result.stdout)
         results = data.get("results", {})
         for _path, secret_list in results.items():

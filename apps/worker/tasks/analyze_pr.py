@@ -21,7 +21,11 @@ import structlog
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from packages.core.detection.engine import EngineResult, findings_to_annotations, run_detection_engine
+from packages.core.detection.engine import (
+    EngineResult,
+    findings_to_annotations,
+    run_detection_engine,
+)
 from packages.core.github_app.check_runs import (
     build_check_run_title,
     create_check_run_in_progress,
@@ -143,9 +147,7 @@ async def _execute_pipeline(
 
     # ── 2. Get or create Repo record ────────────────────────────
     async with async_session() as session:
-        repo = await _get_or_create_repo(
-            session, repo_id_github, repo_full_name, installation_id
-        )
+        repo = await _get_or_create_repo(session, repo_id_github, repo_full_name, installation_id)
         repo_id = repo.id
         await session.commit()
 
@@ -153,13 +155,9 @@ async def _execute_pipeline(
     logger.info("creating_check_run_in_progress")
     try:
         async with gh as client:
-            check_run_id = await create_check_run_in_progress(
-                client, repo_full_name, head_sha
-            )
+            check_run_id = await create_check_run_in_progress(client, repo_full_name, head_sha)
         # Cache check_run_id for idempotent updates
-        await redis.set(
-            f"gh:check_run:{repo_id}:{pr_number}", str(check_run_id), ex=86400
-        )
+        await redis.set(f"gh:check_run:{repo_id}:{pr_number}", str(check_run_id), ex=86400)
     except Exception as exc:
         logger.error("create_check_run_failed", error=str(exc))
         check_run_id = None
@@ -212,7 +210,7 @@ async def _execute_pipeline(
         )
     except Exception as exc:
         logger.error("detection_engine_failed", error=str(exc))
-        engine_result = None
+        engine_result = None  # type: ignore[assignment]
 
     # ── 7. Persist results ───────────────────────────────────────
     conclusion = "neutral"
@@ -467,9 +465,7 @@ def _build_check_summary(
 
     total = sum(finding_counts.values())
     rows = "\n".join(
-        f"| {sev.capitalize()} | {count} |"
-        for sev, count in finding_counts.items()
-        if count > 0
+        f"| {sev.capitalize()} | {count} |" for sev, count in finding_counts.items() if count > 0
     )
 
     gate_text = {
@@ -482,22 +478,31 @@ def _build_check_summary(
 
     partial = ""
     if engine_result.status == "partial_analysis":
-        partial = "\n\n> ⚠️ LLM analysis was unavailable. Results based on Semgrep + secrets scan only."
+        partial = (
+            "\n\n> ⚠️ LLM analysis was unavailable. Results based on Semgrep + secrets scan only."
+        )
 
-    return f"ThreatGateAI found **{total} security issue{'s' if total != 1 else ''}**.\n\n{gate_text}\n\n{table}{partial}"
+    return (
+        f"ThreatGateAI found **{total} security issue{'s' if total != 1 else ''}**"
+        f".\n\n{gate_text}\n\n{table}{partial}"
+    )
 
 
 def _build_check_actions(conclusion: str) -> list[dict[str, str]]:
     actions: list[dict[str, str]] = []
     if conclusion == "failure":
-        actions.append({
-            "label": "Fix this",
-            "description": "Generate a patch PR with AI-authored fix",
-            "identifier": "generate_patch",
-        })
-    actions.append({
-        "label": "Explain findings",
-        "description": "Get detailed explanation of all findings",
-        "identifier": "explain_findings",
-    })
+        actions.append(
+            {
+                "label": "Fix this",
+                "description": "Generate a patch PR with AI-authored fix",
+                "identifier": "generate_patch",
+            }
+        )
+    actions.append(
+        {
+            "label": "Explain findings",
+            "description": "Get detailed explanation of all findings",
+            "identifier": "explain_findings",
+        }
+    )
     return actions[:3]  # GitHub max 3 actions
