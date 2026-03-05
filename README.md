@@ -2,8 +2,6 @@
 
 **Agentic AI PR Security Reviewer** — the only open-source GitHub App that applies MAESTRO's 7-layer agentic AI threat model and the OWASP Agentic AI Top 10 as first-class review criteria.
 
-[![CI](https://github.com/your-org/threatgateai/actions/workflows/ci.yml/badge.svg)](https://github.com/your-org/threatgateai/actions/workflows/ci.yml)
-[![ThreatGateAI Self-Check](https://github.com/your-org/threatgateai/actions/workflows/threatgate_selfcheck.yml/badge.svg)](https://github.com/your-org/threatgateai/actions/workflows/threatgate_selfcheck.yml)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](https://python.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -11,7 +9,7 @@
 
 ## What Is ThreatGateAI?
 
-ThreatGateAI is a GitHub-native agentic AI security reviewer that automatically analyzes every pull request using a **three-layer detection engine** — deterministic secret scanning, Semgrep static analysis with custom agentic-AI rules, and LLM contextual reasoning — then **gates merges on findings**, posts evidence-backed annotations directly on vulnerable lines, and optionally generates AI-authored patch PRs with dual-LLM validation.
+ThreatGateAI is a GitHub-native agentic AI security reviewer that automatically analyzes every pull request using a **three-layer detection engine** — deterministic secret scanning, Semgrep static analysis with custom agentic-AI rules, and LLM contextual reasoning — then **gates merges on findings**, posts evidence-backed annotations directly on vulnerable lines, and answers developer questions via `@threatgateai` comments in the PR.
 
 Unlike generic code review bots, ThreatGateAI is purpose-built for the emerging class of **LLM-powered application vulnerabilities** that traditional SAST tools cannot detect:
 - Prompt injection → RCE chains
@@ -20,6 +18,9 @@ Unlike generic code review bots, ThreatGateAI is purpose-built for the emerging 
 - RAG memory poisoning
 - SSRF via agent tools
 - Unpinned AI dependency supply chain risks
+- Pickle-based agent memory deserialization
+
+Developers can also ask `@threatgateai <question>` in any PR comment to get an LLM-powered, read-only security analysis response constrained to the PR diff context.
 
 ---
 
@@ -55,13 +56,18 @@ LLM unavailability **never silently passes** — it forces human review.
 ### Data Flow
 
 ```
-GitHub PR opened
+GitHub PR opened / pushed
   → POST /webhooks/github
-  → HMAC-SHA256 verification (constant-time)
+  → HMAC-SHA256 verification (constant-time) + delivery GUID dedup
   → HTTP 202 (< 1s) + ARQ job enqueued
-  → Worker: detect-secrets + Semgrep + LLM (parallel)
+  → Worker (analyze_pr): detect-secrets + Semgrep + LLM (parallel)
   → Check run updated: annotations on exact diff lines
-  → PR comment posted (idempotent — updates same comment on push)
+  → PR comment posted (idempotent — updates same comment on re-push)
+
+@threatgateai <question> comment posted
+  → POST /webhooks/github (issue_comment / pull_request_review_comment)
+  → HTTP 202 + ARQ job enqueued (handle_qa_comment)
+  → Worker: injection pre-filter → LLM Q&A (read-only, no tools) → reply comment
 ```
 
 ### Trust Boundaries & MAESTRO Analysis
@@ -97,8 +103,8 @@ Mitigated by: per-node tool whitelist (architectural, not prompt-based) + no-new
 - Python 3.12+
 - [uv](https://docs.astral.sh/uv/) package manager
 - Docker + Docker Compose
-- A GitHub App ([setup guide](docs/architecture/system-diagram.md))
-- Anthropic API key
+- A GitHub App (permissions listed in the [GitHub App Configuration](#github-app-configuration) section below)
+- **LLM provider** — local dev defaults to Ollama (no API key needed); set `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` for production
 
 ### Local Development
 
@@ -111,8 +117,11 @@ cd threatgateai
 uv sync --frozen
 
 # 3. Configure environment
-cp .env.example .env
-# Edit .env with your GitHub App credentials and Anthropic API key
+# Create .env and populate with your GitHub App credentials:
+#   GITHUB_APP_ID, GITHUB_PRIVATE_KEY (or GITHUB_PRIVATE_KEY_PATH)
+#   GITHUB_WEBHOOK_SECRET
+#   ANTHROPIC_API_KEY (optional — Ollama is the default for local dev)
+# See apps/api/config.py for the full list of settings.
 
 # 4. Start all services
 docker compose -f infra/docker-compose.yml up -d
@@ -146,7 +155,7 @@ uv run pytest --cov=packages/core --cov=apps
 
 # Security linting
 uv run ruff check apps/ packages/
-uv run bandit -r packages/core apps/
+uv run bandit -r packages/core apps/api apps/worker -ll
 
 # Semgrep with custom rules
 uv run semgrep --config packages/semgrep-rules/ packages/core apps/
@@ -199,8 +208,7 @@ threatgateai/
 │   ├── maestro.yaml      # MAESTRO threat model (this system)
 │   └── stride.yaml       # STRIDE per-trust-boundary analysis
 ├── docs/
-│   ├── architecture/     # System diagrams + DFDs
-│   ├── threat-register/  # Versioned threat register
+│   ├── threat-register/  # Versioned threat register schema
 │   └── demo/             # Demo scenarios + vulnerable PR samples
 ├── infra/                # Docker Compose + Dockerfiles
 ├── alembic/              # Database migrations
@@ -261,7 +269,7 @@ events:
 
 2. **Applied the MAESTRO 7-layer agentic AI threat model reflexively to ThreatGateAI itself, identifying 28 per-layer threats and 3 cross-layer attack chains (prompt injection → tool call injection → RCE, false negative → merge bypass, supply chain → agent compromise); implemented mitigations verified in load testing.**
 
-3. **Authored 5 custom Semgrep rules for agentic AI anti-patterns (LLM output → exec, unbounded recursion, missing human-in-the-loop, unpinned AI deps, SSRF via tool); achieved < 3% false positive rate on a test corpus of Python LangChain/LangGraph codebases.**
+3. **Authored 7 custom Semgrep rules for agentic AI anti-patterns (LLM output → exec, unbounded recursion, missing human-in-the-loop, pickle deserialization, tool call injection, unpinned AI deps, hardcoded API keys); achieved < 3% false positive rate on a test corpus of Python LangChain/LangGraph codebases.**
 
 4. **Designed a LangGraph patch generation agent with dual-LLM validation, prohibited-path enforcement, and automatic Semgrep re-scan; generated syntactically correct, non-regressing fixes for 7 of 8 Critical/High finding classes in demo scenarios, delivering patch PRs in < 60 seconds.**
 
@@ -276,7 +284,7 @@ events:
 | Language | Python 3.12 |
 | Web framework | FastAPI + Uvicorn |
 | LLM orchestration | LangGraph 0.2.x + Instructor 1.7.x (Pydantic structured output) |
-| LLM provider | Anthropic claude-sonnet-4-6 (primary), GPT-4o (fallback) |
+| LLM provider | Ollama / `qwen2.5-coder:14b` |
 | Static analysis | Semgrep 1.100.x |
 | Secret detection | detect-secrets 1.5.x |
 | Task queue | ARQ (async Redis queue) |
