@@ -284,7 +284,7 @@ events:
 | Language | Python 3.12 |
 | Web framework | FastAPI + Uvicorn |
 | LLM orchestration | LangGraph 0.2.x + Instructor 1.7.x (Pydantic structured output) |
-| LLM provider | Ollama / `qwen2.5-coder:32b` (local dev default); Anthropic claude-sonnet-4-6 or OpenAI GPT-4o (production) |
+| LLM provider | Ollama / `qwen2.5-coder:14b` |
 | Static analysis | Semgrep 1.100.x |
 | Secret detection | detect-secrets 1.5.x |
 | Task queue | ARQ (async Redis queue) |
